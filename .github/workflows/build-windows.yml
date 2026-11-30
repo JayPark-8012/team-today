@@ -1,0 +1,36 @@
+name: Windows 빌드
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm install
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: '오늘 할 일 v__VERSION__'
+          releaseBody: '설치: 아래 TeamToday_x.x.x_x64-setup.exe 다운로드 → 실행'
+          releaseDraft: false
+          prerelease: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TeamToday-setup
+          path: src-tauri/target/release/bundle/nsis/*.exe
