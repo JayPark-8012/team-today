@@ -20,6 +20,7 @@ export function toTask(p) {
     done: text(pr[P.done]?.rich_text).split(/[,\s]+/).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)),
     memo: text(pr[P.memo]?.rich_text),
     goalIds: (pr['목표']?.relation || []).map((x) => x.id),
+    group: pr['그룹']?.select?.name || null,
   };
 }
 
@@ -61,6 +62,7 @@ export function toProps(t) {
   if ('status' in t) o[P.status] = { select: { name: t.status } };
   if ('done' in t) o[P.done] = { rich_text: rt(t.done.join(',')) };
   if ('memo' in t) o[P.memo] = { rich_text: rt(t.memo) };
+  if ('group' in t) o['그룹'] = { select: t.group ? { name: t.group.replace(/,/g, ' ').trim() } : null };
   if ('goalIds' in t) o['목표'] = { relation: (t.goalIds || []).map((id) => ({ id })) };
   return o;
 }

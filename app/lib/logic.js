@@ -88,3 +88,29 @@ export function scheduleText(t) {
   if (t.repeat === '매주') return `매주 ${(t.days?.length ? t.days : [WD[parse(t.start).getDay()]]).join('·')}`;
   return t.repeat;
 }
+
+/** 기간·반복 작업의 일별 체크 칸 (최대 7칸). [{d, wd, state: done|today|missed|future}] */
+export function strip(t, today) {
+  let days = [];
+  if (isOnce(t)) {
+    if (!t.start || !t.end) return [];
+    const n = diffDays(t.start, t.end) + 1;
+    let from = t.start;
+    if (n > 7) {
+      // 오늘이 들어가는 7일 창 (범위 안으로 고정)
+      const off = Math.min(Math.max(diffDays(t.start, today) - 3, 0), n - 7);
+      from = shift(t.start, off);
+    }
+    for (let k = 0; k < Math.min(n, 7); k++) days.push(shift(from, k));
+  } else {
+    const wd = (parse(today).getDay() + 6) % 7;
+    const mon = shift(today, -wd);
+    for (let k = 0; k < 7; k++) { const d = shift(mon, k); if (occursOn(t, d)) days.push(d); }
+    if (days.length <= 1) return [];
+  }
+  return days.map((d) => ({
+    d,
+    wd: WD[parse(d).getDay()],
+    state: t.done.includes(d) ? 'done' : d === today ? 'today' : d < today ? ([0, 6].includes(parse(d).getDay()) ? 'off' : 'missed') : 'future',
+  }));
+}

@@ -2,7 +2,8 @@ name: Windows 빌드
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['src-tauri/tauri.conf.json']   # 버전(tauri.conf.json)이 바뀌면 자동 빌드·배포
   workflow_dispatch:
 
 permissions:
@@ -24,10 +25,13 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__
           releaseName: '오늘 할 일 v__VERSION__'
           releaseBody: '설치: 아래 TeamToday_x.x.x_x64-setup.exe 다운로드 → 실행'
+          includeUpdaterJson: true
           releaseDraft: false
           prerelease: false
       - uses: actions/upload-artifact@v4

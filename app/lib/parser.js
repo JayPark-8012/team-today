@@ -94,8 +94,11 @@ export function matchGoal(kw, goals = []) {
 export function parseQuick(text, { members = [], me = null, now = new Date(), goals = [] } = {}) {
   if (isGoalInput(text)) return parseGoal(text, { members, now });
   const base = dayOf(now);
+  let group = null;
+  const gm = text.match(/^\s*([^>]+?)\s*>\s*(.*)$/); // "그룹 > 작업"
+  if (gm) { group = gm[1].trim(); text = gm[2]; }
   let s = ` ${text} `;
-  const out = { kind: 'task', title: '', assignee: me, start: null, end: null, repeat: '없음', days: [], goalIds: [], goalTitle: null, goalMiss: null };
+  const out = { kind: 'task', group, title: '', assignee: me, start: null, end: null, repeat: '없음', days: [], goalIds: [], goalTitle: null, goalMiss: null };
   s = s.replace(/#(\S+)/g, (_, k) => {
     const g = matchGoal(k, goals);
     if (g) { out.goalIds = [g.id]; out.goalTitle = g.title; } else out.goalMiss = k;

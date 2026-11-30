@@ -1,13 +1,16 @@
 import { getSettings, getCache, saveCache, client, sync } from './lib/store.js';
 import { parseQuick } from './lib/parser.js';
-import { listFor, progress, toggled, boardItem, movePatch, scheduleText } from './lib/logic.js';
+import { listFor, progress, toggled, boardItem, movePatch, scheduleText, strip } from './lib/logic.js';
 import { goalsIn, monthOf, goalProgress, linkedTasks, checksFor, checkReason, sinceText } from './lib/goals.js';
 import { todayStr, fmt, parse, addDays, mondayOf, WD, label, diffDays } from './lib/dates.js';
 
 const MODE = document.body.dataset.mode;
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { settings: null, tasks: [], goals: [], members: [], syncedAt: 0, view: 'today', week: null, syncing: false, error: null, draft: '', modal: null };
+const S = { settings: null, tasks: [], goals: [], members: [], syncedAt: 0, view: 'today', week: null, syncing: false, error: null, draft: '', modal: null, gOff: 0 };
+const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem('ui:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ui:' + k, JSON.stringify(v)); } catch {} } };
+let collapsed = new Set(LS.get('collapsed', []));
+let showDone = LS.get('showDone', false);
 const api = () => client(S.settings);
 
 // ================= data =================
@@ -96,77 +99,122 @@ function render() {
   const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
   const summary = p.total ? (p.left ? `할 일 ${p.total}개 중 <b>${p.done}개</b> 완료` : `오늘 할 일을 모두 끝냈어요 🎉`) : '오늘 할 일이 없어요';
 
-  app.innerHTML = `
-  <header class="top">
+  const tab = MODE === 'tab';
+  const input = `<div class="add">
+      <input id="quick" placeholder="${tab ? '할 일 입력 — 예) 견적 요청 내일까지 @영욱   ·   [SI] 앱 > 앱 QA 12/1~12/5   ·   목표 1월 기술보증기금' : '할 일 입력 후 Enter'}" value="${esc(S.draft)}" autocomplete="off">
+      <div id="preview" class="preview"></div></div>`;
+  const head = `<header class="top">
     <div>
       <h1 class="date">${d.getMonth() + 1}월 ${d.getDate()}일 <span>${WD[d.getDay()]}요일</span></h1>
       <p class="sub">${me ? esc(me) + '님 · ' : ''}${summary}</p>
     </div>
     ${p.total ? `<div class="ring" style="--p:${pct}"><span>${pct}<small>%</small></span></div>` : ''}
-  </header>
-  ${MODE === 'tab' ? goalsHTML(today) : ''}
-  <div class="add">
-    <input id="quick" placeholder="${MODE === 'tab' ? '할 일 입력  ·  예) 견적 요청 내일까지 @영욱 #태블릿   ·   목표 1월 기술보증기금 진행' : '할 일 입력 후 Enter'}" value="${esc(S.draft)}" autocomplete="off">
-    <div id="preview" class="preview"></div>
-  </div>
-  ${MODE === 'tab' ? `<nav class="tabs"><button data-view="today" class="${S.view === 'today' ? 'on' : ''}">오늘</button><button data-view="week" class="${S.view === 'week' ? 'on' : ''}">주간</button></nav>` : ''}
-  <main>${MODE === 'tab' && S.view === 'week' ? weekHTML(today) : todayHTML(today, mine, checks)}</main>
-  <footer><span id="status"></span>
+  </header>`;
+  const foot = `<footer><span id="status"></span>
     <span class="links">${MODE === 'popup' ? '<a data-act="opentab">전체 보기</a>' : ''}<a data-act="refresh">새로고침</a><a data-act="notion">노션</a><a data-act="options">설정</a></span></footer>`;
+
+  if (!tab) {
+    app.innerHTML = head + input + `<main>${mineHTML(today, mine, checks)}</main>` + foot;
+  } else {
+    const tabs = `<nav class="tabs"><button data-view="today" class="${S.view === 'today' ? 'on' : ''}">오늘</button><button data-view="week" class="${S.view === 'week' ? 'on' : ''}">주간</button></nav>`;
+    app.innerHTML = head + (S.view === 'week'
+      ? `<div class="wtop">${input}${tabs}</div>${goalsHTML(today, true)}${weekHTML(today)}`
+      : `<div class="layout"><div class="maincol">${input}${tabs}${mineHTML(today, mine, checks)}</div>
+         <aside>${goalsHTML(today)}${teamHTML(today)}</aside></div>`) + foot;
+  }
   renderPreview(); renderStatus();
   refreshLinked();
   if (MODE === 'popup' || hadFocus || document.activeElement === document.body) $('#quick')?.focus();
 }
 
-// ---------- 목표 ----------
-function goalsHTML(today) {
-  const cur = monthOf(today), nxt = monthOf(today, 1);
-  const curGoals = goalsIn(S.goals, cur), nxtGoals = goalsIn(S.goals, nxt);
-  const lastWeek = diffDays(today, cur.end) < 7;
-  let main = curGoals, mainM = cur.m, tag = '';
-  if (!curGoals.length && nxtGoals.length && lastWeek) { main = nxtGoals; mainM = nxt.m; tag = '<span class="pill">다음 달</span>'; }
-  const rows = main.map((g) => goalRow(g, today)).join('');
-  const preview = main !== nxtGoals && lastWeek && nxtGoals.length
-    ? `<div class="gnext"><span>${nxt.m}월 준비</span>${nxtGoals.map((g) => `<a data-goal="${g.id}">${esc(g.title)}</a>`).join('<i>·</i>')}</div>` : '';
-  return `<section class="goals">
-    <div class="ghead"><h2>${mainM}월 목표 ${tag}</h2><a data-act="newgoal" data-month="${main === nxtGoals ? nxt.start : cur.start}">+ 목표</a></div>
-    ${rows ? `<ul>${rows}</ul>` : `<p class="gempty">이번 달 목표를 적어두세요 — 입력창에 <code>목표 ${cur.m}월 …</code></p>`}
-    ${preview}</section>`;
+// ---------- 목표 (이번 달 + 다음 달, ◀ ▶ 이동) ----------
+function goalsHTML(today, wide = false) {
+  const months = [monthOf(today, S.gOff), monthOf(today, S.gOff + 1)];
+  const label = (m) => `${m.y !== +today.slice(0, 4) ? m.y + '년 ' : ''}${m.m}월`;
+  const block = (m, k) => {
+    const gl = goalsIn(S.goals, m);
+    const isCur = S.gOff + k === 0;
+    return `<div class="gmonth ${isCur ? 'cur' : ''}">
+      <div class="gmh"><b>${label(m)}</b>${isCur ? '<span class="pill">이번 달</span>' : S.gOff + k === 1 ? '<span class="pill soft">다음 달</span>' : ''}<a data-act="newgoal" data-month="${m.start}" title="목표 추가">+</a></div>
+      ${gl.length ? `<ul>${gl.map((g) => goalRow(g, today)).join('')}</ul>` : `<p class="gempty">목표 없음</p>`}</div>`;
+  };
+  return `<section class="goals ${wide ? 'wide' : ''}">
+    <div class="ghead"><h2>목표</h2><div class="gnav">
+      ${S.gOff !== 0 ? '<button data-goff="0" class="sm">이번 달</button>' : ''}
+      <button data-goff="-1" aria-label="이전 달">‹</button><button data-goff="1" aria-label="다음 달">›</button></div></div>
+    <div class="gmonths">${months.map(block).join('')}</div></section>`;
 }
 function goalRow(g, today) {
   const pr = goalProgress(g, S.tasks);
   const reason = checkReason(g, S.tasks, today);
-  const right = pr.total
+  const sub = pr.total
     ? `<span class="gbar"><i style="width:${(pr.done / pr.total) * 100}%"></i></span><span class="gnum">${pr.done}/${pr.total}</span>`
-    : `<span class="gnext-act">${g.next ? '다음: ' + esc(g.next) : '<span class="muted">다음 할 일 없음</span>'}</span>`;
+    : `<span class="gsub">${g.next ? '다음: ' + esc(g.next) : '다음 할 일 없음'}</span>`;
   return `<li class="grow s-${g.status}" data-goal="${g.id}">
-    <span class="dot"></span><span class="gt">${esc(g.title)}</span>
-    ${g.assignee ? `<span class="who">${esc(g.assignee)}</span>` : ''}
-    ${reason ? '<span class="flag" title="' + esc(reason.text) + '">점검</span>' : ''}
-    <span class="gright">${right}</span></li>`;
+    <div class="gl1"><span class="dot"></span><span class="gt">${esc(g.title)}</span>${g.assignee ? `<span class="who">${esc(g.assignee)}</span>` : ''}${reason ? '<span class="flag">점검</span>' : ''}</div>
+    <div class="gl2">${sub}</div></li>`;
 }
 
 // ---------- 오늘 ----------
+function stripHTML(t, today) {
+  const cells = strip(t, today);
+  if (!cells.length) return '';
+  return `<div class="strip">${cells.map((c) => `<button type="button" class="day ${c.state}" ${c.d <= today ? `data-day="${t.id}" data-date="${c.d}"` : 'disabled'} title="${label(c.d)}${c.state === 'done' ? ' 완료' : c.state === 'missed' ? ' 체크 안 함' : ''}"><i>${c.wd}</i></button>`).join('')}</div>`;
+}
 function itemHTML(i, d, compact = false) {
   const t = i.task;
   const goal = !compact && t.goalIds?.length ? S.goals.find((g) => g.id === t.goalIds[0]) : null;
   const tags = [];
   if (i.overdue && !i.done) tags.push(`<span class="tag red">${i.overdue}일 지연</span>`);
-  else if (!compact && (t.end || (t.repeat && t.repeat !== '없음'))) tags.push(`<span class="tag">${esc(t.end ? '~' + label(t.end) : scheduleText(t))}</span>`);
-  return `<li class="item ${i.done ? 'done' : ''}">
-    <button class="cb" data-check="${t.id}" data-date="${d}" aria-label="완료"></button>
-    <span class="title" data-edit="${t.id}">${esc(t.title)}${goal ? `<em>${esc(goal.title)}</em>` : ''}</span>${tags.join('')}</li>`;
+  else if (!compact && t.end) tags.push(`<span class="tag">~${label(t.end)}</span>`);
+  else if (!compact && t.repeat && t.repeat !== '없음') tags.push(`<span class="tag">${esc(scheduleText(t))}</span>`);
+  const pre = compact && t.group ? `<span class="gpre">${esc(t.group)} ›</span> ` : '';
+  return `<li class="item ${i.done ? 'done' : ''} ${i.overdue && !i.done ? 'late' : ''}">
+    <button class="cb" data-check="${t.id}" data-date="${d}" aria-label="오늘 완료"></button>
+    <div class="body"><div class="l1"><span class="title" data-edit="${t.id}">${pre}${esc(t.title)}</span>${goal ? `<em class="goal">${esc(goal.title)}</em>` : ''}${tags.join('')}</div>
+      ${compact ? '' : stripHTML(t, d)}</div></li>`;
 }
-function checkHTML(c) {
-  return `<li class="item check" data-goal="${c.goal.id}"><span class="ico">🎯</span>
-    <span class="title"><b>${esc(c.goal.title)}</b><em>${esc(c.reason.text)}</em></span><button class="sm">점검</button></li>`;
+function groupHTML(name, items, today) {
+  const done = items.filter((i) => i.done).length;
+  const open = !collapsed.has(name);
+  const active = items.filter((i) => !i.done);
+  return `<li class="grp ${open ? 'open' : ''}">
+    <button type="button" class="gh" data-grp="${esc(name)}"><span class="caret">›</span><b>${esc(name)}</b>
+      <span class="gcount">${done}/${items.length}</span><span class="gbar"><i style="width:${(done / items.length) * 100}%"></i></span></button>
+    ${open ? `<ul>${active.map((i) => itemHTML(i, today)).join('') || '<li class="muted gdone">모두 완료 ✓</li>'}</ul>` : ''}</li>`;
 }
-function todayHTML(today, mine, checks) {
+/** 정렬 순서를 지키면서 그룹은 첫 항목 자리에 묶음 */
+function arrange(items, today) {
+  const out = [], seen = new Set();
+  for (const i of items) {
+    const g = i.task.group;
+    if (!g) { if (!i.done) out.push(itemHTML(i, today)); continue; }
+    if (seen.has(g)) continue;
+    seen.add(g);
+    const gi = items.filter((x) => x.task.group === g);
+    if (gi.some((x) => !x.done)) out.push(groupHTML(g, gi, today));
+  }
+  return out.join('');
+}
+function mineHTML(today, mine, checks) {
+  const done = mine.filter((i) => i.done && !(i.task.group && mine.some((x) => x.task.group === i.task.group && !x.done)));
+  const late = mine.filter((i) => i.overdue && !i.done);
+  const now = mine.filter((i) => !i.overdue || i.done);
+  const left = mine.filter((i) => !i.done).length;
+  const checkRow = checks.length ? `<div class="checks"><span class="ck-label">🎯 목표 점검</span>${checks.map((c) => `<button type="button" class="ck" data-goal="${c.goal.id}" title="${esc(c.reason.text)}">${esc(c.goal.title)}</button>`).join('')}</div>` : '';
+  const body = late.length || now.some((i) => !i.done)
+    ? `${late.length ? `<div class="sec red">지연 ${late.length}</div><ul class="list">${arrange(late, today)}</ul>` : ''}
+       ${now.some((i) => !i.done) ? `${late.length ? '<div class="sec">오늘</div>' : ''}<ul class="list">${arrange(now, today)}</ul>` : ''}`
+    : `<div class="empty">${mine.length ? '오늘 할 일을 모두 끝냈어요 🎉' : '오늘 할 일이 없어요.<br>위 입력창에 한 줄로 추가해 보세요.'}</div>`;
+  const doneBox = done.length ? `<div class="donebox"><button type="button" class="dh" data-act="toggledone">${showDone ? '▾' : '▸'} 완료 ${done.length}</button>
+      ${showDone ? `<ul class="list">${done.map((i) => itemHTML(i, today)).join('')}</ul>` : ''}</div>` : '';
+  return `<section class="mine">
+    <div class="sh"><h2>내 할 일</h2>${left ? `<span class="cnt">${left}개 남음</span>` : ''}</div>
+    ${checkRow}<div class="panel">${body}${doneBox}</div></section>`;
+}
+function teamHTML(today) {
   const me = S.settings.me;
-  const rows = checks.map(checkHTML).join('') + mine.map((i) => itemHTML(i, today)).join('');
-  const list = rows ? `<ul class="list">${rows}</ul>` : `<div class="empty">오늘 할 일이 없어요.<br>위 입력창에 한 줄로 추가해 보세요.</div>`;
-  if (MODE === 'popup') return `<section class="mine">${list}</section>`;
-  const team = S.members.filter((m) => m !== me).map((m) => {
+  const cards = S.members.filter((m) => m !== me).map((m) => {
     const items = listFor(S.tasks, today, today, m);
     const p = progress(items);
     const open = items.filter((i) => !i.done);
@@ -176,8 +224,7 @@ function todayHTML(today, mine, checks) {
       ${open.length ? `<ul class="list small">${open.slice(0, 5).map((i) => itemHTML(i, today, true)).join('')}</ul>` : `<p class="muted cm">${p.total ? '모두 완료 ✓' : '오늘 할 일 없음'}</p>`}
       ${open.length > 5 ? `<p class="muted cm">+ ${open.length - 5}개 더</p>` : ''}</div>`;
   }).join('');
-  return `<div class="grid"><section class="mine"><h2>내 할 일</h2>${list}</section>
-    <section class="team"><h2>팀</h2>${team || '<div class="empty">팀원이 없어요</div>'}</section></div>`;
+  return `<section class="team"><h2>팀</h2>${cards || '<p class="muted cm">팀원이 없어요</p>'}</section>`;
 }
 
 // ---------- 주간 ----------
@@ -187,7 +234,7 @@ function weekHTML(today) {
   const head = days.map((d) => `<div class="wh ${d === today ? 'now' : ''}">${label(d)}</div>`).join('');
   const rows = S.members.map((m) => `<div class="wm">${esc(m)}</div>` + days.map((d) => {
     const cards = S.tasks.filter((t) => t.assignee === m).map((t) => boardItem(t, d)).filter(Boolean)
-      .map((i) => `<div class="wc ${i.done ? 'done' : ''} ${i.task.repeat !== '없음' ? 'rep' : ''}" draggable="true" title="${esc(i.task.title)}" data-card="${i.task.id}" data-from="${d}" data-edit="${i.task.id}">${esc(i.task.title)}</div>`).join('');
+      .map((i) => `<div class="wc ${i.done ? 'done' : ''} ${i.task.repeat !== '없음' ? 'rep' : ''}" draggable="true" title="${esc((i.task.group ? i.task.group + ' › ' : '') + i.task.title)}" data-card="${i.task.id}" data-from="${d}" data-edit="${i.task.id}">${i.task.group ? `<small>${esc(i.task.group)}</small>` : ''}${esc(i.task.title)}</div>`).join('');
     return `<div class="cell ${d === today ? 'now' : ''}" data-drop="${d}" data-member="${esc(m)}">${cards}<button class="plus" data-new="${d}" data-member="${esc(m)}">+</button></div>`;
   }).join('')).join('');
   return `<div class="wtool"><button data-week="-7">‹</button><button data-week="0">이번 주</button><button data-week="7">›</button><span class="muted">끌어서 날짜·담당자 변경</span></div>
@@ -202,7 +249,9 @@ function renderPreview() {
     el.innerHTML = `<span class="chip g">🎯 목표</span><span class="chip">📅 ${+q.start.slice(5, 7)}월</span><span class="chip">👤 ${esc(q.assignee || '팀 전체')}</span><span class="chip t">${esc(q.title || '목표를 입력하세요')}</span><span class="hint">Enter</span>`;
     return;
   }
-  el.innerHTML = `<span class="chip">👤 ${esc(q.assignee || '미지정')}${q.assignee && !S.members.includes(q.assignee) ? ' (새 팀원)' : ''}</span><span class="chip">📅 ${esc(scheduleText(q))}</span>${q.goalTitle ? `<span class="chip g">🎯 ${esc(q.goalTitle)}</span>` : ''}${q.goalMiss ? `<span class="chip warn">#${esc(q.goalMiss)} 목표 없음</span>` : ''}<span class="chip t">${esc(q.title || '제목을 입력하세요')}</span><span class="hint">Enter</span>`;
+  const groups = [...new Set(S.tasks.map((t) => t.group).filter(Boolean))];
+  const gchip = q.group ? `<span class="chip grp">📁 ${esc(q.group)}${groups.includes(q.group) ? '' : ' (새 그룹)'}</span>` : '';
+  el.innerHTML = gchip + `<span class="chip">👤 ${esc(q.assignee || '미지정')}${q.assignee && !S.members.includes(q.assignee) ? ' (새 팀원)' : ''}</span><span class="chip">📅 ${esc(scheduleText(q))}</span>${q.goalTitle ? `<span class="chip g">🎯 ${esc(q.goalTitle)}</span>` : ''}${q.goalMiss ? `<span class="chip warn">#${esc(q.goalMiss)} 목표 없음</span>` : ''}<span class="chip t">${esc(q.title || '제목을 입력하세요')}</span><span class="hint">Enter</span>`;
 }
 function renderStatus() {
   const el = $('#status'); if (!el) return;
@@ -220,12 +269,14 @@ function renderModal() {
   el.querySelector(m.type === 'goal' && m.id ? '[name=sub]' : '[name=title]')?.focus();
 }
 function taskModal({ id, preset }) {
-  const t = id ? S.tasks.find((x) => x.id === id) : { title: '', assignee: preset.member, start: preset.date, end: null, repeat: '없음', days: [], status: '진행', memo: '', goalIds: preset.goalIds || [] };
+  const t = id ? S.tasks.find((x) => x.id === id) : { title: '', group: null, assignee: preset.member, start: preset.date, end: null, repeat: '없음', days: [], status: '진행', memo: '', goalIds: preset.goalIds || [] };
   if (!t) return '';
   const openGoals = S.goals.filter((g) => g.status !== '완료' || t.goalIds?.includes(g.id));
   return `<div class="back" data-act="close"></div><form class="dlg" data-form="task">
     <h3>${id ? '작업 수정' : '새 작업'}</h3>
-    <label>작업<input name="title" value="${esc(t.title)}" required></label>
+    <div class="row"><label style="flex:2">작업<input name="title" value="${esc(t.title)}" required></label>
+      <label>그룹<input name="group" list="grplist" value="${esc(t.group || '')}" placeholder="없음"></label></div>
+    <datalist id="grplist">${[...new Set(S.tasks.map((x) => x.group).filter(Boolean))].map((g) => `<option value="${esc(g)}">`).join('')}</datalist>
     <div class="row"><label>담당자<select name="assignee">${opt(S.members, t.assignee)}</select></label>
       <label>상태<select name="status">${opt(['진행', '완료', '보류'], t.status)}</select></label></div>
     <div class="row"><label>시작<input type="date" name="start" value="${t.start || ''}"></label>
@@ -278,6 +329,7 @@ function submitForm(f) {
       start: f.start.value || null, end: f.end.value && f.end.value !== f.start.value ? f.end.value : null,
       repeat: f.repeat.value, days: [...f.querySelectorAll('[name=days]:checked')].map((x) => x.value), memo: f.memo.value,
       goalIds: f.goal.value ? [f.goal.value] : [],
+      group: f.group.value.trim() || null,
     };
     if (v.end && v.start && v.end < v.start) return toast('종료일이 시작일보다 빨라요');
     closeModal();
@@ -318,10 +370,13 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('submit', (e) => { e.preventDefault(); submitForm(e.target); });
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-check],[data-gtoggle],[data-edit],[data-goal],[data-act],[data-view],[data-week],[data-new]');
+  const el = e.target.closest('[data-check],[data-day],[data-grp],[data-goff],[data-gtoggle],[data-edit],[data-goal],[data-act],[data-view],[data-week],[data-new]');
   if (!el) return;
   const ds = el.dataset;
   if (ds.check) return check(ds.check, ds.date);
+  if (ds.day) return check(ds.day, ds.date);
+  if (ds.grp !== undefined) { collapsed.has(ds.grp) ? collapsed.delete(ds.grp) : collapsed.add(ds.grp); LS.set('collapsed', [...collapsed]); return render(); }
+  if (ds.goff) { S.gOff = ds.goff === '0' ? 0 : S.gOff + +ds.goff; return render(); }
   if (ds.gtoggle) { const t = S.tasks.find((x) => x.id === ds.gtoggle); return t && mutate(t.id, { status: t.status === '완료' ? '진행' : '완료' }); }
   if (ds.new) return openModal({ type: 'task', preset: { date: ds.new, member: ds.member } });
   if (ds.edit) return openModal({ type: 'task', id: ds.edit, back: S.modal?.type === 'goal' ? S.modal : null });
@@ -335,6 +390,7 @@ document.addEventListener('click', (e) => {
   if (a === 'opentab') chrome.tabs.create({});
   if (a === 'newgoal') openModal({ type: 'goal', preset: { month: ds.month } });
   if (a === 'close') closeModal();
+  if (a === 'toggledone') { showDone = !showDone; LS.set('showDone', showDone); render(); }
   if (a === 'del') {
     if (el.dataset.confirm) { closeModal(); archive(ds.kind, ds.id); }
     else { el.dataset.confirm = '1'; el.textContent = '한 번 더 누르면 삭제'; }

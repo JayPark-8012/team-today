@@ -148,3 +148,104 @@ footer{display:flex;justify-content:space-between;margin-top:26px;font-size:12px
 #nagbar{position:sticky;top:0;z-index:8;display:flex;gap:12px;align-items:center;justify-content:center;padding:10px 16px;background:var(--amber-soft);color:var(--amber);font-weight:700;font-size:14px;border-bottom:1px solid var(--line)}
 #nagbar.nag-evening{background:var(--accent-soft);color:var(--accent)}
 #nagbar button{background:var(--panel);font-weight:700;color:inherit;border-color:transparent}
+#updbar{position:sticky;top:0;z-index:9;display:flex;gap:12px;align-items:center;justify-content:center;padding:9px 16px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:14px;border-bottom:1px solid var(--line)}
+#updbar button{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+
+/* ===== v0.5 레이아웃: 할 일이 주인공 ===== */
+:root{--bg:#f2f3f6}
+@media (prefers-color-scheme:dark){:root{--bg:#121418}}
+body[data-mode=tab] #app{max-width:1180px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start}
+.maincol{min-width:0}
+aside{display:flex;flex-direction:column;gap:18px;position:sticky;top:16px}
+.wtop{display:flex;gap:12px;align-items:flex-start}.wtop .add{flex:1;margin-bottom:14px}.wtop .tabs{margin-top:6px}
+.add{box-shadow:0 1px 2px #0000000a;margin-bottom:14px}
+.tabs{margin-bottom:18px}
+
+/* 내 할 일 */
+.sh{display:flex;align-items:baseline;gap:10px;margin:0 2px 10px}
+.sh h2{font-size:20px;font-weight:800;color:var(--text);margin:0}
+.cnt{font-size:14px;font-weight:700;color:var(--accent)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px 8px;box-shadow:0 1px 3px #0000000d}
+.sec{font-size:12px;font-weight:800;color:var(--muted);padding:10px 10px 2px;letter-spacing:.2px}
+.sec.red{color:var(--red)}
+.mine .item{align-items:flex-start;padding:12px 10px;gap:14px;border-radius:10px}
+.mine .item .cb{margin-top:1px;width:24px;height:24px}
+.mine .item.done .cb::after{left:7px;top:3px}
+.item .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.l1{display:flex;align-items:center;gap:8px;min-width:0}
+.mine .title{font-size:16px;font-weight:600;flex:0 1 auto}
+.goal{font-style:normal;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+.goal::before{content:"🎯 ";font-size:11px}
+.l1 .tag{margin-left:auto;flex:none}.l1 .goal+.tag{margin-left:auto}
+.item.late .title{color:var(--text)}
+.mine .list+.sec{border-top:1px solid var(--soft);margin-top:4px}
+
+/* 일별 체크 칸 */
+.strip{display:flex;gap:5px;flex-wrap:wrap}
+.day{width:30px;height:30px;padding:0;border-radius:8px;border:1.5px solid var(--line);background:var(--panel);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--muted);position:relative}
+.day i{font-style:normal}
+.day.today{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.day.done{background:var(--green);border-color:var(--green);color:#fff}
+.day.missed{border-color:#f3b8ba;color:var(--red);background:var(--red-soft)}
+.day.off{opacity:.55}
+.day.future{opacity:.5;cursor:default}
+.day:not([disabled]):hover{border-color:var(--accent)}
+
+/* 그룹 */
+.grp{list-style:none;margin:4px 0;border-radius:12px;background:var(--soft)}
+.gh{width:100%;display:flex;align-items:center;gap:10px;border:0;background:transparent;padding:11px 12px;text-align:left;border-radius:12px}
+.gh b{font-size:15px}
+.caret{display:inline-block;transition:transform .15s;color:var(--muted);font-weight:800;width:12px}
+.grp.open .caret{transform:rotate(90deg)}
+.gcount{margin-left:auto;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.gh .gbar{width:70px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.gh .gbar i{display:block;height:100%;background:var(--accent)}
+.grp ul{list-style:none;margin:0;padding:0 6px 6px 22px}
+.grp .item{background:var(--panel);margin-bottom:4px}
+.gdone{padding:8px 12px;font-size:13px}
+.gpre{color:var(--muted);font-size:12px}
+
+/* 목표 점검 */
+.checks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--amber-soft);border-radius:12px;padding:8px 10px;margin-bottom:10px}
+.ck-label{font-size:13px;font-weight:800;color:var(--amber);margin-right:4px}
+.ck{font-size:13px;font-weight:700;padding:4px 10px;border-radius:8px;border:0;background:var(--panel);color:var(--text)}
+.ck:hover{color:var(--amber)}
+
+/* 완료 접기 */
+.donebox{border-top:1px solid var(--soft);margin-top:4px}
+.dh{border:0;background:transparent;color:var(--muted);font-weight:700;font-size:13px;padding:10px}
+.donebox .item{opacity:.7}
+
+/* 목표 (사이드) */
+.goals{padding:14px 16px;margin:0;border-radius:16px;box-shadow:0 1px 3px #0000000d}
+.ghead{margin-bottom:8px}.ghead h2{font-size:15px;color:var(--text)}
+.gnav{display:flex;gap:4px}.gnav button{padding:2px 10px;min-height:30px;font-size:15px;font-weight:700}.gnav .sm{font-size:12px}
+.gmonths{display:flex;flex-direction:column;gap:12px}
+.goals.wide{margin-bottom:16px}.goals.wide .gmonths{flex-direction:row}.goals.wide .gmonth{flex:1;min-width:0}
+.gmh{display:flex;align-items:center;gap:6px;margin-bottom:2px}
+.gmh b{font-size:13px;color:var(--sub)}.gmonth.cur .gmh b{color:var(--text)}
+.gmh a{margin-left:auto;font-size:18px;font-weight:700;line-height:1;padding:0 4px}
+.pill.soft{background:var(--soft);color:var(--sub)}
+.gmonth ul{list-style:none;margin:0;padding:0}
+.grow{display:block;padding:8px 0;border-top:1px solid var(--soft)}
+.gl1{display:flex;align-items:center;gap:7px;min-width:0}
+.gl1 .gt{font-size:14px;font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gl2{display:flex;align-items:center;gap:8px;margin:4px 0 0 15px}
+.gl2 .gbar{flex:1;width:auto}
+.gsub{font-size:12.5px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gempty{font-size:13px;padding:4px 0 2px}
+
+/* 팀 (사이드) */
+.team h2{font-size:15px;color:var(--text);margin:0 2px 8px}
+.team .card{box-shadow:0 1px 3px #0000000d}
+.wc small{display:block;font-size:10.5px;color:var(--muted)}
+
+/* 위젯/팝업 */
+body[data-mode=popup] .sh h2{font-size:16px}
+body[data-mode=popup] .mine .title{font-size:15px}
+body[data-mode=popup] .day{width:28px;height:28px}
+
+@media (max-width:900px){.layout{grid-template-columns:1fr}aside{position:static}.goals.wide .gmonths{flex-direction:column}}
+.panel .list,.mine .panel .list{background:none;border:0;padding:0;box-shadow:none}
+.panel>.list>.item+.item,.panel>.list>.item+.grp,.panel>.list>.grp+.item{border-top:1px solid var(--soft);border-radius:0}
+.panel>.list>.item:hover{border-radius:10px}

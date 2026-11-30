@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "TeamToday",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "identifier": "com.sngames.teamtoday",
   "build": {
     "frontendDist": "../app"
@@ -50,6 +50,18 @@
           "English"
         ],
         "displayLanguageSelector": false
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDkxMzM5QzI4RkFBNTc1MEYKUldRUGRhWDZLSnd6a2JzYTFEZDYySGNyRHd2bHkweURLWjdOWStDOGg1VGlSRlJsSGw4eFZYNjgK",
+      "endpoints": [
+        "https://github.com/JayPark-8012/team-today/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }
