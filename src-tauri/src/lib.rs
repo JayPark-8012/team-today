@@ -46,20 +46,25 @@ fn cmd_toggle_widget(app: AppHandle) {
     toggle_widget(&app);
 }
 
-#[tauri::command]
-fn cmd_open_settings(app: AppHandle) -> Result<(), String> {
+fn open_settings(app: &AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("settings") {
         let _ = w.show();
         let _ = w.set_focus();
         return Ok(());
     }
-    WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App("options.html".into()))
+    WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("options.html".into()))
         .title("설정 — 오늘 할 일")
         .inner_size(700.0, 900.0)
         .center()
         .build()
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+// Windows(WebView2)에서는 창을 만드는 명령이 동기면 새 창이 하얗게 멈춤 → async 필수
+#[tauri::command]
+async fn cmd_open_settings(app: AppHandle) -> Result<(), String> {
+    open_settings(&app)
 }
 
 /// 확인할 때까지: 메인 창을 맨 앞으로 띄움
@@ -147,7 +152,7 @@ pub fn run() {
                     "open" => show_main(app),
                     "widget" => toggle_widget(app),
                     "settings" => {
-                        let _ = cmd_open_settings(app.clone());
+                        let _ = open_settings(app);
                     }
                     "quit" => app.exit(0),
                     _ => {}
