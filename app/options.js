@@ -17,7 +17,7 @@ async function test() {
 }
 (async () => {
   s = await getSettings();
-  $('token').value = s.token; $('db').value = s.db; $('goalsDb').value = s.goalsDb; $('morning').value = s.morning; $('evening').value = s.evening; $('notify').value = s.notify ? '1' : '0'; $('nagEvery').value = String(s.nagEvery); $('weekdaysOnly').value = s.weekdaysOnly ? '1' : '0'; $('popWindow').value = s.popWindow ? '1' : '0'; $('autoStart').value = s.autoStart ? '1' : '0';
+  $('token').value = s.token; $('db').value = s.db; $('goalsDb').value = s.goalsDb; $('morning').value = s.morning; $('evening').value = s.evening; $('notify').value = s.notify ? '1' : '0'; $('nagEvery').value = String(s.nagEvery); $('weekdaysOnly').value = s.weekdaysOnly ? '1' : '0'; $('popWindow').value = s.popWindow ? '1' : '0'; $('autoStart').value = s.autoStart ? '1' : '0'; $('showBar').value = s.showBar === false ? '0' : '1';
   fillMembers(s.me ? [s.me] : [], s.me);
   if (s.token) test();
 })();
@@ -28,7 +28,7 @@ $('addm').onclick = async () => {
   try { await n.addMember(name); $('newm').value = ''; await test(); msg(`${name} 추가됨`); } catch (e) { msg(e.message, false); }
 };
 $('save').onclick = async () => {
-  s = { ...s, token: $('token').value.trim(), db: $('db').value.trim(), goalsDb: $('goalsDb').value.trim(), me: $('me').value, morning: $('morning').value || '09:30', evening: $('evening').value || '18:00', notify: $('notify').value === '1', nagEvery: +$('nagEvery').value, weekdaysOnly: $('weekdaysOnly').value === '1', popWindow: $('popWindow').value === '1', autoStart: $('autoStart').value === '1' };
+  s = { ...s, token: $('token').value.trim(), db: $('db').value.trim(), goalsDb: $('goalsDb').value.trim(), me: $('me').value, morning: $('morning').value || '09:30', evening: $('evening').value || '18:00', notify: $('notify').value === '1', nagEvery: +$('nagEvery').value, weekdaysOnly: $('weekdaysOnly').value === '1', popWindow: $('popWindow').value === '1', autoStart: $('autoStart').value === '1', showBar: $('showBar').value === '1' };
   await saveSettings(s);
   chrome.runtime.sendMessage({ type: 'reschedule' });
   msg('저장됨');

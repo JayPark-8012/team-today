@@ -48,23 +48,4 @@
     if (a) { e.preventDefault(); T.opener.openUrl(a.href); }
   }, true);
 
-  // 사용자가 창을 실제로 만지면 '확인' 처리 (5초 간격 제한)
-  let last = 0;
-  const interact = () => { const n = Date.now(); if (n - last > 5000) { last = n; emit('msg', { type: 'interact' }); } };
-  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, interact, true));
-
-  // 확인 요청 배너
-  function banner() {
-    const nag = read('nag');
-    const today = new Date(); const t = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    let el = document.getElementById('nagbar');
-    const on = nag && nag.date === t;
-    if (!on) { el?.remove(); return; }
-    if (!el) { el = document.createElement('div'); el.id = 'nagbar'; document.body.prepend(el); }
-    el.className = 'nag-' + nag.phase;
-    el.innerHTML = `<span>${nag.phase === 'morning' ? '☀️ 오늘 할 일을 확인해 주세요' : '🌙 오늘 마감 체크 — 끝낸 일은 체크해 주세요'}</span><button type="button">확인했어요</button>`;
-    el.querySelector('button').onclick = () => emit('msg', { type: 'ack' });
-  }
-  listeners.push((ch) => { if (ch.nag) banner(); });
-  document.addEventListener('DOMContentLoaded', banner);
 })();

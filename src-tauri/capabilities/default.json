@@ -4,7 +4,8 @@
   "description": "main, widget, settings windows",
   "windows": [
     "main",
-    "widget",
+    "bar",
+    "quick",
     "settings"
   ],
   "permissions": [
@@ -30,6 +31,7 @@
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
     "updater:default",
-    "process:allow-restart"
+    "process:allow-restart",
+    "core:window:allow-start-dragging"
   ]
 }

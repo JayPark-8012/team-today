@@ -40,6 +40,21 @@ export function toGoal(p) {
     updated: p.last_edited_time,
   };
 }
+const F = { title: '기록', who: '사람', kind: '종류', date: '날짜', done: '완료', total: '전체', memo: '메모' };
+export function toFeed(p) {
+  const pr = p.properties;
+  return {
+    id: p.id,
+    title: text(pr[F.title]?.title),
+    who: pr[F.who]?.select?.name || '',
+    kind: pr[F.kind]?.select?.name || '',
+    date: pr[F.date]?.date?.start?.slice(0, 10) || null,
+    done: pr[F.done]?.number ?? null,
+    total: pr[F.total]?.number ?? null,
+    memo: text(pr[F.memo]?.rich_text),
+    created: p.created_time,
+  };
+}
 export function goalProps(g) {
   const o = {};
   const rt = (s) => (s ? [{ text: { content: s } }] : []);
@@ -68,11 +83,12 @@ export function toProps(t) {
 }
 
 export class Notion {
-  constructor(token, db, goalsDb) {
+  constructor(token, db, goalsDb, feedDb) {
     const clean = (x) => (x || '').replace(/-/g, '').match(/[0-9a-f]{32}/i)?.[0] || x;
     this.token = token;
     this.db = clean(db);
     this.gdb = clean(goalsDb);
+    this.fdb = clean(feedDb);
   }
   async req(path, method = 'GET', body) {
     const r = await fetch(API + path, {
@@ -125,6 +141,23 @@ export class Notion {
     if (!this.gdb) return [];
     const filter = { or: [{ property: G.status, select: { does_not_equal: '완료' } }, { property: G.date, date: { on_or_after: since } }] };
     return this.queryAll(this.gdb, filter, toGoal);
+  }
+  async feed(since) {
+    if (!this.fdb) return [];
+    return this.queryAll(this.fdb, { property: F.date, date: { on_or_after: since } }, toFeed);
+  }
+  async createFeed(f) {
+    const rt = (x) => (x ? [{ text: { content: x } }] : []);
+    const properties = {
+      [F.title]: { title: rt(f.title) },
+      [F.who]: { select: { name: f.who } },
+      [F.kind]: { select: { name: f.kind } },
+      [F.date]: { date: { start: f.date } },
+      [F.done]: { number: f.done ?? null },
+      [F.total]: { number: f.total ?? null },
+      [F.memo]: { rich_text: rt(f.memo) },
+    };
+    return toFeed(await this.req('/pages', 'POST', { parent: { database_id: this.fdb }, properties }));
   }
   async createGoal(g) {
     return toGoal(await this.req('/pages', 'POST', { parent: { database_id: this.gdb }, properties: goalProps({ status: '예정', ...g }) }));
