@@ -44,6 +44,10 @@ export function todayList(tasks, today, who) {
     .filter(Boolean)
     .sort((a, b) => a.done - b.done || b.late - a.late || (a.t.end || a.t.start || '').localeCompare(b.t.end || b.t.start || ''));
 }
+/** 담당자 없는 오늘 일 */
+export const unassignedToday = (tasks, today) => tasks.filter((t) => !t.assignee).map((t) => todayItem(t, today)).filter((i) => i && !i.done);
+/** who가 없으면 빈 목록 (전원 표시 방지) */
+export const myToday = (tasks, today, who) => (who ? todayList(tasks, today, who) : []);
 export const progress = (items) => {
   const done = items.filter((i) => i.done).length;
   return { total: items.length, done, left: items.length - done, late: items.filter((i) => i.late && !i.done).length };

@@ -185,8 +185,11 @@ body.barwin{background:var(--bg)}
 .bh{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;border-bottom:1px solid var(--line);user-select:none;-webkit-user-select:none;flex:none}
 .bh .ttl{min-width:0;flex:1;cursor:default}
 .bh b{font-size:15px;display:block}
-.bh .nx{font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ib{border:0;background:transparent;border-radius:8px;min-width:32px;min-height:32px;color:var(--sub);font-size:16px;display:grid;place-items:center}
+.bh .nx{display:block;font-size:13px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bh b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bh .btns{display:flex;gap:2px;flex:none}
+.ib{flex:none;width:32px;height:32px;padding:0;border:0;background:transparent;border-radius:8px;color:var(--sub);display:grid;place-items:center}
+.ib svg{width:18px;height:18px}
 .ib:hover{background:var(--soft);color:var(--ink)}
 .bl{flex:1;overflow:auto;padding:6px}
 .bl .ti{min-height:44px;padding:8px}
@@ -211,3 +214,12 @@ body.quickwin{background:var(--bg);overflow:hidden}
 .qa .tip{border-top:1px solid var(--line);padding:9px 18px;font-size:12.5px;color:var(--mute);display:flex;gap:14px;flex-wrap:wrap;margin-top:auto}
 .qa .tip b{color:var(--sub)}
 .qa .ok{padding:0 18px 10px;color:var(--green);font-weight:600;font-size:14px}
+
+/* 이름 선택 · 담당 없음 */
+.who-pick{border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:20px;background:var(--soft)}
+.who-pick h2{margin:0 0 4px;font-size:20px}
+.who-pick .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.who-pick .btn{display:inline-flex;align-items:center;gap:8px}
+.gh .take{margin-left:auto;font-weight:500}
+.bpick{padding:16px 14px}.bpick p{margin:0 0 10px;font-size:14px;color:var(--sub)}.bpick .row{display:flex;gap:6px;flex-wrap:wrap}
+@media (max-width:880px){.side .foot .me span{display:none}.side .foot .me{justify-content:center}}

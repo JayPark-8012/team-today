@@ -1,6 +1,6 @@
 import { setProjects } from './lib/model.js';
-import { D, init, refresh, onChange, patchTask, patchProject, createTask, createProject, archive, addFeed, setAck, didToday, setToast } from './lib/data.js';
-import { todayList, progress, inboxList, upcomingList, togglePatch, tomorrowPatch, laterPatch, todayPatch, isDaily, isRange, dayCells, projectOf, projectStats, monthOff, activeProjects, colorOf, canDefer } from './lib/model.js';
+import { D, init, refresh, onChange, patchTask, patchProject, createTask, createProject, archive, addFeed, setAck, didToday, setToast, setMe } from './lib/data.js';
+import { todayList, myToday, unassignedToday, progress, inboxList, upcomingList, togglePatch, tomorrowPatch, laterPatch, todayPatch, isDaily, isRange, dayCells, projectOf, projectStats, monthOff, activeProjects, colorOf, canDefer } from './lib/model.js';
 import { todayStr, parse, shift, WD, diffDays } from './lib/dates.js';
 import { monthOf } from './lib/goals.js';
 import { setMembers, $, esc, md, av, pdot, toast, itemHTML } from './ui.js';
@@ -24,21 +24,21 @@ const ctx = () => ({ today: today(), goals: D.goals, sel: UI.sel });
 
 // ================= 사이드바 =================
 function sideHTML() {
-  const td = today(), mine = todayList(D.tasks, td, me()), p = progress(mine);
+  const td = today(), mine = myToday(D.tasks, td, me()), p = progress(mine);
   const nav = (v, ic, label, n, red) => `<button class="nav ${UI.view === v ? 'on' : ''}" data-view="${v}" title="${label}">${ic}<span>${label}</span>${n ? `<span class="n ${red ? 'red' : ''}">${n}</span>` : ''}</button>`;
   const projs = activeProjects(D.goals, td);
   const st = D.syncing ? '동기화 중…' : D.error ? `<span style="color:var(--red)">${esc(D.error)}</span>` : D.syncedAt ? `${new Date(D.syncedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 동기화` : '';
-  return nav('today', ICON.today, '오늘', p.left, p.late) + nav('up', ICON.up, '예정', upcomingList(D.tasks, td, me()).length)
-    + nav('inbox', ICON.inbox, '언젠가', inboxList(D.tasks, me()).length) + nav('proj', ICON.proj, '프로젝트·목표') + nav('team', ICON.team, '팀')
+  return nav('today', ICON.today, '오늘', p.left, p.late) + nav('up', ICON.up, '예정', (me() ? upcomingList(D.tasks, td, me()) : []).length)
+    + nav('inbox', ICON.inbox, '언젠가', (me() ? inboxList(D.tasks, me()) : []).length) + nav('proj', ICON.proj, '프로젝트·목표') + nav('team', ICON.team, '팀')
     + (projs.length ? `<h4 class="pj">진행 중인 프로젝트</h4>` + projs.map((g) => `<button class="nav pj" data-pj="${g.id}" title="${esc(g.title)}">${pdot(g)}<span>${esc(g.title)}</span></button>`).join('') : '')
-    + `<div class="foot"><div class="me">${av(me())}<span>${esc(me() || '이름 미설정')}</span></div><span class="st">${st}</span>
+    + `<div class="foot"><div class="me">${av(me())}<span>${esc(me() || '이름 선택 필요')}</span></div><span class="st">${st}</span>
        <span class="links"><a data-act="refresh">새로고침</a><a data-act="settings">설정</a><a data-act="notion">노션</a></span></div>`;
 }
 
 // ================= 뷰 =================
 function vToday() {
   const td = today(), d = parse(td);
-  const all = todayList(D.tasks, td, me()), open = all.filter((i) => !i.done), done = all.filter((i) => i.done);
+  const all = myToday(D.tasks, td, me()), open = all.filter((i) => !i.done), done = all.filter((i) => i.done);
   const late = open.filter((i) => i.late > 0), rest = open.filter((i) => !i.late);
   const groups = [];
   rest.forEach((i) => { const p = projectOf(i.t, D.goals); const k = p?.id || '_'; let G = groups.find((g) => g.k === k); if (!G) groups.push((G = { k, p, items: [] })); G.items.push(i); });
@@ -46,6 +46,8 @@ function vToday() {
   const pct = all.length ? Math.round((done.length / all.length) * 100) : 0;
   const planned = didToday('계획');
   const L = (xs) => `<ul class="tl">${xs.map((i) => itemHTML(i, { ...ctx() })).join('')}</ul>`;
+  if (!me()) return `<div class="hd"><div><h1>오늘</h1><div class="sub">${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일</div></div></div>${whoPickHTML()}`;
+  const free = unassignedToday(D.tasks, td);
   return `<div class="hd"><div><h1>오늘</h1><div class="sub">${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일</div></div>
       <div class="act">${planned ? '' : '<button class="btn pri" data-act="plan">☀ 오늘 계획하기</button>'}<button class="btn" data-act="wrap">마무리</button></div></div>
     ${all.length ? `<div class="prog"><span class="t"><b>${done.length}</b> / ${all.length} 완료</span><span class="bar"><i style="width:${pct}%"></i></span><span class="t">${open.length ? `남은 일 ${open.length}개` : '모두 끝! 🎉'}</span></div>` : ''}
@@ -53,18 +55,25 @@ function vToday() {
     ${late.length ? `<div class="grp"><div class="gh red">밀려온 일 <span class="c">${late.length}</span></div>${L(late)}</div>` : ''}
     ${groups.map((G) => `<div class="grp"><div class="gh">${G.p ? `${pdot(G.p)}${esc(G.p.title)}` : '기타'} <span class="c">${G.items.length}</span></div>${L(G.items)}</div>`).join('')}
     ${!open.length ? `<div class="empty">${all.length ? '오늘 할 일을 모두 끝냈어요. 수고했어요 🎉' : '오늘 할 일이 없어요.<br>Ctrl+Alt+Space로 어디서나 바로 적을 수 있어요.'}</div>` : ''}
+    ${free.length ? `<div class="grp"><div class="gh">담당 없음 <span class="c">${free.length}</span><span class="hint take">누가 할지 정해지지 않은 일</span></div><ul class="tl">${free.map((i) => itemHTML(i, { ...ctx(), extra: `<button data-take="${i.t.id}">🙋 <span class="lab">내가 할게요</span></button>` })).join('')}</ul></div>` : ''}
     ${done.length ? `<button class="fold" data-act="fold">${UI.showDone ? '▾' : '▸'} 완료 ${done.length}</button>${UI.showDone ? L(done) : ''}` : ''}`;
 }
+function whoPickHTML() {
+  return `<div class="who-pick"><h2>누구신가요?</h2><p class="hint" style="margin:0">이름을 고르면 내 할 일만 보여드려요. 팀원 일은 '팀' 화면에서 볼 수 있어요.</p>
+    <div class="row">${D.members.map((w) => `<button class="btn" data-me="${esc(w)}">${av(w)}${esc(w)}</button>`).join('') || '<span class="hint">노션 동기화 중…</span>'}</div></div>`;
+}
 function vUp() {
-  const td = today(), xs = upcomingList(D.tasks, td, me());
+  const td = today(), xs = (me() ? upcomingList(D.tasks, td, me()) : []);
   const by = new Map();
   xs.forEach((t) => { const k = t.start; if (!by.has(k)) by.set(k, []); by.get(k).push(t); });
+  if (!me()) return `<div class="hd"><div><h1>예정</h1></div></div>${whoPickHTML()}`;
   return `<div class="hd"><div><h1>예정</h1><div class="sub">날이 되면 '오늘'로 자동으로 올라와요</div></div></div>
     <button class="cap" data-act="quick">＋ 날짜를 넣어 적으면 여기로 — 예) 견적 회신 금요일 <span class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Space</kbd></span></button>
     ${xs.length ? [...by].map(([k, ts]) => `<div class="grp"><div class="gh">${md(k)} <span class="c">${diffDays(td, k) === 1 ? '내일' : diffDays(td, k) + '일 뒤'}</span></div><ul class="tl">${ts.map((t) => itemHTML({ t, done: false, late: 0 }, { ...ctx(), extra: `<button data-totoday="${t.id}">☀ <span class="lab">오늘</span></button>` })).join('')}</ul></div>`).join('') : '<div class="empty">예정된 일이 없어요</div>'}`;
 }
 function vInbox() {
-  const xs = inboxList(D.tasks, me());
+  const xs = (me() ? inboxList(D.tasks, me()) : []);
+  if (!me()) return `<div class="hd"><div><h1>언젠가</h1></div></div>${whoPickHTML()}`;
   return `<div class="hd"><div><h1>언젠가</h1><div class="sub">날짜 없이 적어둔 일 — 아침 계획 때 골라 담아요</div></div></div>
     <button class="cap" data-act="quick">＋ 생각나는 대로 — 예) 회식 장소 알아보기 언젠가 <span class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Space</kbd></span></button>
     ${xs.length ? `<ul class="tl">${xs.map((t) => itemHTML({ t, done: false, late: 0 }, { ...ctx(), extra: `<button data-totoday="${t.id}">☀ <span class="lab">오늘</span></button>` })).join('')}</ul>` : '<div class="empty">비어 있어요</div>'}`;
@@ -145,10 +154,10 @@ function drawerHTML() {
 // ================= 아침 계획 / 저녁 마무리 =================
 function planHTML() {
   const td = today(), P = UI.plan;
-  const mine = todayList(D.tasks, td, me());
+  const mine = myToday(D.tasks, td, me());
   const carry = mine.filter((i) => i.late > 0 && !i.done);
   const sched = mine.filter((i) => !i.late);
-  const sugg = [...inboxList(D.tasks, me()), ...upcomingList(D.tasks, td, me()).filter((t) => t.start <= shift(td, 3))].slice(0, 8);
+  const sugg = [...(me() ? inboxList(D.tasks, me()) : []), ...(me() ? upcomingList(D.tasks, td, me()) : []).filter((t) => t.start <= shift(td, 3))].slice(0, 8);
   let body = '';
   if (P.step === 0) {
     body = `<h2>좋은 아침이에요${me() ? ', ' + esc(me()) + '님' : ''}</h2><p class="lead">밀린 일부터 정리해요. 어디로 보낼지만 고르면 돼요.</p>
@@ -176,7 +185,7 @@ async function finishPlan() {
     if (v === 'today') patchTask(id, todayPatch(t, td));
   }
   for (const id of P.picks) { const t = tk(id); if (t) patchTask(id, todayPatch(t, td)); }
-  const total = todayList(D.tasks, td, me()).length;
+  const total = myToday(D.tasks, td, me()).length;
   closeModal();
   await setAck('morning');
   if (me()) addFeed({ title: `${me()} · 오늘 계획 ${total}개`, who: me(), kind: '계획', date: td, total, memo });
@@ -184,7 +193,7 @@ async function finishPlan() {
   T?.core.invoke('cmd_show_bar');
 }
 function wrapHTML() {
-  const td = today(), all = todayList(D.tasks, td, me()), done = all.filter((i) => i.done), open = all.filter((i) => !i.done);
+  const td = today(), all = myToday(D.tasks, td, me()), done = all.filter((i) => i.done), open = all.filter((i) => !i.done);
   const moving = open.filter((i) => canDefer(i));
   const L = (xs) => `<ul class="tl">${xs.map((i) => itemHTML(i, { ...ctx(), acts: false })).join('')}</ul>`;
   return `<div class="dlg" role="dialog" aria-label="저녁 마무리"><div class="in"><h2>오늘 수고했어요</h2><p class="lead">남은 일은 내일로 넘기고 하루를 닫아요.</p>
@@ -195,7 +204,7 @@ function wrapHTML() {
     <div class="foot"><button class="btn ghost" data-act="mclose">닫기</button><span class="sp"></span><button class="btn pri" data-act="wdone">${moving.length ? `${moving.length}개 내일로 넘기고 마무리` : '마무리'}</button></div></div>`;
 }
 async function finishWrap() {
-  const td = today(), all = todayList(D.tasks, td, me()), open = all.filter((i) => !i.done);
+  const td = today(), all = myToday(D.tasks, td, me()), open = all.filter((i) => !i.done);
   const memo = $('#wrapMemo')?.value.trim() || '';
   open.filter((i) => canDefer(i)).forEach((i) => patchTask(i.t.id, tomorrowPatch(i.t, td)));
   closeModal();
@@ -206,6 +215,7 @@ async function finishWrap() {
 }
 function openModal(kind) {
   if (!D.settings?.token) return;
+  if (!me()) { UI.view = 'today'; render(); return toast('먼저 이름을 골라 주세요'); }
   UI.modal = kind;
   if (kind === 'plan') UI.plan = { step: 0, carry: {}, picks: new Set(), memo: '' };
   renderModal();
@@ -241,11 +251,13 @@ function render() {
 
 // ================= 이벤트 =================
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-view],[data-ck],[data-open],[data-tmr],[data-later],[data-totoday],[data-act],[data-carry],[data-pick],[data-moff],[data-pj],[data-dday],[data-newp]');
+  const el = e.target.closest('[data-me],[data-take],[data-view],[data-ck],[data-open],[data-tmr],[data-later],[data-totoday],[data-act],[data-carry],[data-pick],[data-moff],[data-pj],[data-dday],[data-newp]');
   if (!el) { if (e.target.id === 'ov') closeModal(); return; }
   const d = el.dataset, td = today();
+  if (d.me) { setMe(d.me); toast(`${d.me}님, 반가워요 — 이제 내 할 일만 보여요`); return; }
+  if (d.take) { const t = tk(d.take); if (t && me()) { patchTask(t.id, { assignee: me() }); toast(`"${t.title}" → 내 할 일`); } return; }
   if (d.view) { UI.view = d.view; UI.sel = UI.selProj = null; return render(); }
-  if (d.ck) { const t = tk(d.ck); if (t) { const p = togglePatch(t, td); patchTask(t.id, p); const left = todayList(D.tasks, td, me()).filter((i) => !i.done).length; if (p.done.includes(td) || p.status === '완료') toast(left ? `완료! 남은 일 ${left}개` : '오늘 할 일을 모두 끝냈어요 🎉'); } return; }
+  if (d.ck) { const t = tk(d.ck); if (t) { const p = togglePatch(t, td); patchTask(t.id, p); const left = myToday(D.tasks, td, me()).filter((i) => !i.done).length; if (p.done.includes(td) || p.status === '완료') toast(left ? `완료! 남은 일 ${left}개` : '오늘 할 일을 모두 끝냈어요 🎉'); } return; }
   if (d.tmr) { const t = tk(d.tmr); if (t) { patchTask(t.id, tomorrowPatch(t, td)); toast(`"${t.title}" → 내일`); if (UI.sel === t.id) UI.sel = null; } return; }
   if (d.later) { const t = tk(d.later); if (t) { patchTask(t.id, laterPatch()); toast(`"${t.title}" → 언젠가`); UI.sel = null; } return; }
   if (d.totoday) { const t = tk(d.totoday); if (t) { patchTask(t.id, todayPatch(t, td)); toast(`"${t.title}" → 오늘`); } return; }

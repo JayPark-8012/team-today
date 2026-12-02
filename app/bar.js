@@ -1,22 +1,34 @@
 // 투데이 바: 항상 위, 화면 구석. 체크·내일로·빠른 입력만.
 import { setProjects } from './lib/model.js';
-import { D, init, refresh, onChange, patchTask, didToday, setToast } from './lib/data.js';
-import { todayList, progress, togglePatch, tomorrowPatch } from './lib/model.js';
+import { D, init, refresh, onChange, patchTask, didToday, setToast, setMe } from './lib/data.js';
+import { myToday as todayList, progress, togglePatch, tomorrowPatch } from './lib/model.js';
 import { todayStr } from './lib/dates.js';
-import { setMembers, $, esc, toast, itemHTML, ringHTML } from './ui.js';
+import { setMembers, $, esc, toast, itemHTML, ringHTML, av } from './ui.js';
 
 const T = window.__TAURI__;
 setToast(toast);
 let mini = false;
 try { mini = localStorage.getItem('ui:barMini') === '1'; } catch {}
 const inv = (c, a) => T?.core.invoke(c, a).catch((e) => console.error(e));
+const I = {
+  plus: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>',
+  up: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l5-5 5 5"/></svg>',
+  down: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7.5l5 5 5-5"/></svg>',
+  x: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>',
+};
 const minutes = (hhmm) => { const [h, m] = (hhmm || '18:00').split(':').map(Number); return h * 60 + m; };
 
 function render() {
   if (!D.settings) return;
   const el = $('#bar');
-  if (!D.settings.token) { el.innerHTML = `<div class="bh" data-tauri-drag-region><div class="ttl" data-tauri-drag-region><b>오늘 할 일</b><span class="nx">설정에서 노션을 연결해 주세요</span></div><button class="ib" data-act="hide" title="숨기기">✕</button></div>`; return; }
+  if (!D.settings.token) { el.innerHTML = `<div class="bh" data-tauri-drag-region><div class="ttl" data-tauri-drag-region><b>오늘 할 일</b><span class="nx">설정에서 노션을 연결해 주세요</span></div><div class="btns"><button class="ib" data-act="hide" title="숨기기">${I.x}</button></div></div>`; return; }
   const td = todayStr(), me = D.settings.me;
+  if (!me) {
+    el.classList.remove('mini');
+    el.innerHTML = `<div class="bh" data-tauri-drag-region><div class="ttl" data-tauri-drag-region><b>오늘 할 일</b><span class="nx">누구신가요?</span></div><div class="btns"><button class="ib" data-act="hide" title="숨기기">${I.x}</button></div></div>
+      <div class="bpick"><p>이름을 고르면 내 할 일만 보여드려요.</p><div class="row">${D.members.map((w) => `<button class="btn" data-me="${esc(w)}">${av(w, 'sm')} ${esc(w)}</button>`).join('') || '<span class="hint">노션에서 팀원 불러오는 중…</span>'}</div></div>`;
+    return;
+  }
   const all = todayList(D.tasks, td, me), open = all.filter((i) => !i.done), p = progress(all);
   const now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
   const planned = didToday('계획'), wrapped = didToday('마무리');
@@ -25,9 +37,9 @@ function render() {
   el.classList.toggle('mini', mini);
   el.innerHTML = `<div class="bh" data-tauri-drag-region>${ringHTML(p.done, p.total)}
       <div class="ttl" data-tauri-drag-region><b data-tauri-drag-region>${p.total ? (open.length ? `남은 일 ${open.length}개` : '오늘 끝! 🎉') : '오늘 할 일 없음'}</b><span class="nx" data-tauri-drag-region>${open[0] ? '다음: ' + esc(open[0].t.title) : p.total ? '수고했어요' : '＋로 바로 적어보세요'}</span></div>
-      <button class="ib" data-act="quick" title="할 일 추가 (Ctrl+Alt+Space)">＋</button>
-      <button class="ib" data-act="mini" title="${mini ? '펼치기' : '접기'}">${mini ? '▾' : '▴'}</button>
-      <button class="ib" data-act="hide" title="숨기기 (트레이 아이콘으로 다시 열기)">✕</button></div>
+      <div class="btns"><button class="ib" data-act="quick" title="할 일 추가 (Ctrl+Alt+Space)">${I.plus}</button>
+      <button class="ib" data-act="mini" title="${mini ? '펼치기' : '접기'}">${mini ? I.down : I.up}</button>
+      <button class="ib" data-act="hide" title="숨기기 (트레이 아이콘으로 다시 열기)">${I.x}</button></div></div>
     <div class="bl"><ul class="tl">${open.map((i) => itemHTML(i, { today: td, goals: D.goals })).join('')}</ul>
       ${!open.length ? `<p class="hint" style="padding:18px 10px;text-align:center">${p.total ? '모두 끝냈어요 👏' : '오늘 할 일이 없어요'}</p>` : ''}
       ${p.done ? `<p class="hint" style="padding:4px 10px 8px">완료 ${p.done}개</p>` : ''}</div>
@@ -40,9 +52,10 @@ function setMini(v) {
   render();
 }
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-ck],[data-tmr],[data-open],[data-act]');
+  const el = e.target.closest('[data-me],[data-ck],[data-tmr],[data-open],[data-act]');
   if (!el) return;
   const d = el.dataset, td = todayStr();
+  if (d.me) return setMe(d.me);
   if (d.ck) { const t = D.tasks.find((x) => x.id === d.ck); if (t) patchTask(t.id, togglePatch(t, td)); return; }
   if (d.tmr) { const t = D.tasks.find((x) => x.id === d.tmr); if (t) { patchTask(t.id, tomorrowPatch(t, td)); toast('→ 내일'); } return; }
   if (d.open) return inv('cmd_show_main');
@@ -55,6 +68,6 @@ document.addEventListener('click', (e) => {
   if (a === 'wrap') inv('cmd_open_wrap');
 });
 onChange(() => { setMembers(D.members); setProjects(D.goals); render(); });
-init().then(() => { render(); if (mini) inv('cmd_bar_height', { h: 64 }); });
+init().then(() => { render(); if (mini) inv('cmd_bar_height', { h: 64 }); if (!D.members.length || !D.syncedAt) refresh(); });
 setInterval(render, 60_000);
 setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 180_000);

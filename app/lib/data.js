@@ -103,4 +103,9 @@ export async function setAck(phase) {
 export const didToday = (kind) =>
   (kind === '계획' ? D.ack.morning : D.ack.evening) === todayStr() ||
   D.feed.some((f) => f.kind === kind && f.who === D.settings?.me && f.date === todayStr());
+export async function setMe(name) {
+  D.settings = { ...D.settings, me: name };
+  await saveSettings(D.settings);
+  emit();
+}
 export { saveSettings };

@@ -1,6 +1,6 @@
 // 데스크톱 백그라운드 (메인 창에서만 실행): 동기화 · 트레이 숫자 · 아침 계획/저녁 마무리 알림
 import { getSettings, getCache, sync } from './lib/store.js';
-import { todayList, progress, inboxList } from './lib/model.js';
+import { myToday as todayList, progress, inboxList } from './lib/model.js';
 import { todayStr } from './lib/dates.js';
 
 const T = window.__TAURI__;
@@ -17,7 +17,7 @@ async function state() {
   const fed = (kind) => (c.feed || []).some((f) => f.kind === kind && f.who === s.me && f.date === t);
   return {
     s, p, t,
-    inbox: inboxList(c.tasks, s.me).length,
+    inbox: s.me ? inboxList(c.tasks, s.me).length : 0,
     planned: ack.morning === t || fed('계획'),
     wrapped: ack.evening === t || fed('마무리'),
   };
@@ -26,7 +26,7 @@ async function state() {
 /** 지금 필요한 단계: 'plan' | 'wrap' | null */
 function due(st) {
   const { s, p, planned, wrapped, inbox } = st;
-  if (!s.token || !s.notify) return null;
+  if (!s.token || !s.me || !s.notify) return null;
   const now = new Date(), wd = now.getDay();
   if (s.weekdaysOnly && (wd === 0 || wd === 6)) return null;
   const cur = now.getHours() * 60 + now.getMinutes();
@@ -50,7 +50,7 @@ async function tray(st) {
   st = st || (await state());
   const { s, p } = st;
   let text, color, tip;
-  if (!s.token) { text = '!'; color = '#8a919e'; tip = '오늘 할 일 — 설정 필요'; }
+  if (!s.token || !s.me) { text = '!'; color = '#8a919e'; tip = s.token ? '오늘 할 일 — 이름을 골라 주세요' : '오늘 할 일 — 설정 필요'; }
   else {
     const need = due(st);
     text = p.left ? (p.left > 99 ? '99' : String(p.left)) : p.total ? '✓' : '0';
