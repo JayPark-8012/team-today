@@ -32,7 +32,8 @@ function sideHTML() {
     + nav('inbox', ICON.inbox, '언젠가', (me() ? inboxList(D.tasks, me()) : []).length) + nav('proj', ICON.proj, '프로젝트·목표') + nav('team', ICON.team, '팀')
     + (projs.length ? `<h4 class="pj">진행 중인 프로젝트</h4>` + projs.map((g) => `<button class="nav pj" data-pj="${g.id}" title="${esc(g.title)}">${pdot(g)}<span>${esc(g.title)}</span></button>`).join('') : '')
     + `<div class="foot"><div class="me">${av(me())}<span>${esc(me() || '이름 선택 필요')}</span></div><span class="st">${st}</span>
-       <span class="links"><a data-act="refresh">새로고침</a><a data-act="settings">설정</a><a data-act="notion">노션</a></span></div>`;
+       <span class="links"><a data-act="refresh">새로고침</a><a data-act="settings">설정</a><a data-act="notion">노션</a></span>
+       <span class="links ver"><span>v${esc(UI.version || '')}</span><a data-act="update">업데이트 확인</a></span></div>`;
 }
 
 // ================= 뷰 =================
@@ -279,6 +280,7 @@ document.addEventListener('click', (e) => {
   if (a === 'fold') { UI.showDone = !UI.showDone; render(); }
   if (a === 'close') { UI.sel = UI.selProj = null; render(); }
   if (a === 'refresh') refresh();
+  if (a === 'update') window.__checkUpdate?.();
   if (a === 'settings') chrome.runtime.openOptionsPage();
   if (a === 'notion') chrome.tabs.create({ url: `https://www.notion.so/${(D.settings.db || '').replace(/-/g, '')}` });
   if (a === 'del' || a === 'pdel') {
@@ -347,6 +349,7 @@ T?.event.listen('open-wrap', () => openModal('wrap'));
 T?.event.listen('open-view', (e) => { UI.view = e.payload || 'today'; render(); });
 
 onChange(() => { setMembers(D.members); setProjects(D.goals); render(); });
+T?.app?.getVersion().then((v) => { UI.version = v; render(); }).catch(() => {});
 init().then(() => { render(); refresh(); });
 let lastDay = todayStr();
 setInterval(() => { if (todayStr() !== lastDay) { lastDay = todayStr(); render(); } }, 60_000);

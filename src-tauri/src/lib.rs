@@ -217,6 +217,7 @@ pub fn run() {
                     &MenuItem::with_id(app, "wrap", "🌙 저녁 마무리", true, None::<&str>)?,
                     &PredefinedMenuItem::separator(app)?,
                     &MenuItem::with_id(app, "settings", "설정", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "update", "업데이트 확인", true, None::<&str>)?,
                     &MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?,
                 ],
             )?;
@@ -233,6 +234,10 @@ pub fn run() {
                     "wrap" => open_phase(app, "open-wrap"),
                     "settings" => {
                         let _ = open_settings(app);
+                    }
+                    "update" => {
+                        show_main(app);
+                        let _ = app.emit_to("main", "check-update", ());
                     }
                     "quit" => app.exit(0),
                     _ => {}

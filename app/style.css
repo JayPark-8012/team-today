@@ -223,3 +223,7 @@ body.quickwin{background:var(--bg);overflow:hidden}
 .gh .take{margin-left:auto;font-weight:500}
 .bpick{padding:16px 14px}.bpick p{margin:0 0 10px;font-size:14px;color:var(--sub)}.bpick .row{display:flex;gap:6px;flex-wrap:wrap}
 @media (max-width:880px){.side .foot .me span{display:none}.side .foot .me{justify-content:center}}
+#updbar{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;padding:8px 8px 8px 16px;background:#15172e;color:#fff;border-radius:12px;box-shadow:var(--sh);font-size:14px;font-weight:600;white-space:nowrap}
+#updbar button{border:0;border-radius:8px;padding:6px 12px;font-weight:700;background:var(--blue);color:#fff;min-height:32px}
+#updbar button.x{background:transparent;color:#aab;padding:6px 8px}
+.side .foot .ver{font-size:12px;color:var(--mute)}
