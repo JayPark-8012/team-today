@@ -1,10 +1,15 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><title>빠른 입력</title><link rel="stylesheet" href="style.css"></head>
+<html lang="ko"><head><meta charset="utf-8"><title>할 일 추가</title><link rel="stylesheet" href="style.css"></head>
 <body class="quickwin"><div class="qa" id="qa">
-  <div class="row"><span style="font-size:20px;color:var(--blue)">＋</span><input id="qin" placeholder="무엇을 할까요?" autocomplete="off" spellcheck="false"><kbd>Enter</kbd></div>
-  <div class="chips" id="chips"></div>
-  <div class="menu" id="menu" hidden></div>
+  <div class="row"><svg class="qplus" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+    <input id="qin" placeholder="할 일을 적으세요 — 예) 견적 회신 금요일" autocomplete="off" spellcheck="false"></div>
+  <div class="pills" id="pills"></div>
+  <div class="panel" id="panel" hidden></div>
   <div class="ok" id="ok" hidden></div>
-  <div class="tip"><span><b>내일 · 금요일 · 12/3</b> 날짜</span><span><b>12/1~12/5</b> 기간</span><span><b>@</b> 담당</span><span><b>#</b> 프로젝트</span><span><b>언젠가</b> 날짜 없이</span><span><b>매일 · 평일 · 매주 월</b> 반복</span></div>
+  <div class="qfoot">
+    <div class="qhelp"><span><kbd>Enter</kbd> 추가</span><span><kbd>Shift</kbd>+<kbd>Enter</kbd> 추가하고 계속</span><span><kbd>Esc</kbd> 닫기</span></div>
+    <button class="btn pri" id="add" disabled>추가</button>
+  </div>
+  <div class="qtip">문장으로 써도 알아들어요 · <em>내일</em> <em>금요일</em> <em>12/3</em> <em>12/1~12/5</em> <em>@이름</em> <em>#프로젝트</em> <em>언젠가</em> <em>매일</em></div>
 </div>
 <script src="shim.js"></script><script type="module" src="quick.js"></script></body></html>

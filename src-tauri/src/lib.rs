@@ -114,6 +114,12 @@ async fn cmd_bar_height(app: AppHandle, h: f64) {
 #[tauri::command]
 async fn cmd_show_quick(app: AppHandle) { show_quick(&app); }
 #[tauri::command]
+async fn cmd_quick_height(app: AppHandle, h: f64) {
+    if let Some(w) = app.get_webview_window("quick") {
+        let _ = w.set_size(LogicalSize::new(620.0, h.clamp(120.0, 560.0)));
+    }
+}
+#[tauri::command]
 async fn cmd_hide_quick(app: AppHandle) {
     if let Some(w) = app.get_webview_window("quick") { let _ = w.hide(); }
 }
@@ -171,6 +177,7 @@ pub fn run() {
             cmd_bar_height,
             cmd_show_quick,
             cmd_hide_quick,
+            cmd_quick_height,
             cmd_open_settings,
             cmd_open_plan,
             cmd_open_wrap,
@@ -196,7 +203,7 @@ pub fn run() {
             // 어디서나 입력: 화면 위쪽 가운데, 포커스 잃으면 숨김
             WebviewWindowBuilder::new(app, "quick", WebviewUrl::App("quick.html".into()))
                 .title("빠른 입력")
-                .inner_size(640.0, 330.0)
+                .inner_size(620.0, 170.0)
                 .decorations(false)
                 .shadow(true)
                 .always_on_top(true)
