@@ -1,3 +1,4 @@
+import { toCheck, checkProps } from './checks.js';
 const API = 'https://api.notion.com/v1';
 const VER = '2022-06-28';
 const P = { title: '작업', assignee: '담당자', date: '기간', repeat: '반복', days: '반복요일', status: '상태', done: '완료기록', memo: '메모' };
@@ -83,12 +84,23 @@ export function toProps(t) {
 }
 
 export class Notion {
-  constructor(token, db, goalsDb, feedDb) {
+  constructor(token, db, goalsDb, feedDb, checkDb) {
     const clean = (x) => (x || '').replace(/-/g, '').match(/[0-9a-f]{32}/i)?.[0] || x;
     this.token = token;
     this.db = clean(db);
     this.gdb = clean(goalsDb);
     this.fdb = clean(feedDb);
+    this.cdb = clean(checkDb);
+  }
+  async checks() {
+    if (!this.cdb) return [];
+    return this.queryAll(this.cdb, undefined, toCheck);
+  }
+  async createCheck(c) {
+    return toCheck(await this.req('/pages', 'POST', { parent: { database_id: this.cdb }, properties: checkProps(c) }));
+  }
+  async updateCheck(id, patch) {
+    return toCheck(await this.req(`/pages/${id}`, 'PATCH', { properties: checkProps(patch) }));
   }
   async req(path, method = 'GET', body) {
     const r = await fetch(API + path, {
@@ -131,7 +143,7 @@ export class Notion {
     const out = [];
     let cursor;
     do {
-      const r = await this.req(`/databases/${db}/query`, 'POST', { filter, page_size: 100, start_cursor: cursor });
+      const r = await this.req(`/databases/${db}/query`, 'POST', { ...(filter ? { filter } : {}), page_size: 100, start_cursor: cursor });
       out.push(...r.results.map(map));
       cursor = r.has_more ? r.next_cursor : undefined;
     } while (cursor);

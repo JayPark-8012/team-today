@@ -4,6 +4,7 @@ import { D, init, refresh, onChange, patchTask, didToday, setToast, setMe } from
 import { myToday as todayList, progress, togglePatch, tomorrowPatch } from './lib/model.js';
 import { todayStr } from './lib/dates.js';
 import { setMembers, $, esc, toast, itemHTML, ringHTML, av } from './ui.js';
+import { confirmQueue, myDue, isLate } from './lib/checks.js';
 
 const T = window.__TAURI__;
 setToast(toast);
@@ -40,10 +41,17 @@ function render() {
       <div class="btns"><button class="ib" data-act="quick" title="할 일 추가 (Ctrl+Alt+Space)">${I.plus}</button>
       <button class="ib" data-act="mini" title="${mini ? '펼치기' : '접기'}">${mini ? I.down : I.up}</button>
       <button class="ib" data-act="hide" title="숨기기 (트레이 아이콘으로 다시 열기)">${I.x}</button></div></div>
+    ${chk(td, me)}
     <div class="bl"><ul class="tl">${open.map((i) => itemHTML(i, { today: td, goals: D.goals })).join('')}</ul>
       ${!open.length ? `<p class="hint" style="padding:18px 10px;text-align:center">${p.total ? '모두 끝냈어요 👏' : '오늘 할 일이 없어요'}</p>` : ''}
       ${p.done ? `<p class="hint" style="padding:4px 10px 8px">완료 ${p.done}개</p>` : ''}</div>
     <div class="bf">${cta}<button data-act="main">전체 보기</button></div>`;
+}
+function chk(td, me) {
+  const q = confirmQueue(D.checks || [], me), due = myDue(D.checks || [], me, td);
+  if (!q.length && !due.length) return '';
+  return `<div class="bchk">${q.length ? `<button class="bq" data-cb="${q[0].id}">✋ 컨펌 대기 <b>${q.length}</b><span>${esc(q[0].code)} ${esc(q[0].title)}</span></button>` : ''}
+    ${due.slice(0, 4).map((c) => `<button class="bd" data-cb="${c.id}"><i class="${isLate(c, td) ? 'l' : ''}"></i>${esc(c.code)} <span>${esc(c.title)}</span></button>`).join('')}${due.length > 4 ? `<button class="bd more" data-cb="${due[4].id}">체크 ${due.length - 4}개 더</button>` : ''}</div>`;
 }
 function setMini(v) {
   mini = v;
@@ -52,13 +60,14 @@ function setMini(v) {
   render();
 }
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-me],[data-ck],[data-tmr],[data-open],[data-act]');
+  const el = e.target.closest('[data-me],[data-ck],[data-tmr],[data-open],[data-act],[data-cb]');
   if (!el) return;
   const d = el.dataset, td = todayStr();
   if (d.me) return setMe(d.me);
   if (d.ck) { const t = D.tasks.find((x) => x.id === d.ck); if (t) patchTask(t.id, togglePatch(t, td)); return; }
   if (d.tmr) { const t = D.tasks.find((x) => x.id === d.tmr); if (t) { patchTask(t.id, tomorrowPatch(t, td)); toast('→ 내일'); } return; }
   if (d.open) return inv('cmd_show_main');
+  if (d.cb) { inv('cmd_show_main'); setTimeout(() => T?.event.emit('open-board', { item: d.cb }), 250); return; }
   const a = d.act;
   if (a === 'quick') inv('cmd_show_quick');
   if (a === 'mini') setMini(!mini);

@@ -1,13 +1,15 @@
 import { setProjects } from './lib/model.js';
-import { D, init, refresh, onChange, patchTask, patchProject, createTask, createProject, archive, addFeed, setAck, didToday, setToast, setMe } from './lib/data.js';
+import { D, init, refresh, onChange, patchTask, patchProject, createTask, createProject, archive, addFeed, setAck, didToday, setToast, setMe, createCheck as BD_create, patchCheck as BD_patch } from './lib/data.js';
 import { todayList, myToday, unassignedToday, progress, inboxList, upcomingList, togglePatch, tomorrowPatch, laterPatch, todayPatch, isDaily, isRange, dayCells, projectOf, projectStats, monthOff, activeProjects, colorOf, canDefer } from './lib/model.js';
 import { todayStr, parse, shift, WD, diffDays } from './lib/dates.js';
 import { monthOf } from './lib/goals.js';
 import { setMembers, $, esc, md, av, pdot, toast, itemHTML } from './ui.js';
+import * as BD from './board.js';
+import { hasBoard, board as boardOf, isLate, confirmQueue, st as cst } from './lib/checks.js';
 
 const T = window.__TAURI__;
 setToast(toast);
-const UI = { view: 'today', sel: null, selProj: null, showDone: false, mOff: 0, modal: null, plan: null, del: false };
+const UI = { view: 'today', board: null, mile: null, sel: null, selProj: null, showDone: false, mOff: 0, modal: null, plan: null, del: false };
 const me = () => D.settings?.me || null;
 const today = () => todayStr();
 const tk = (id) => D.tasks.find((x) => x.id === id);
@@ -28,9 +30,11 @@ function sideHTML() {
   const nav = (v, ic, label, n, red) => `<button class="nav ${UI.view === v ? 'on' : ''}" data-view="${v}" title="${label}">${ic}<span>${label}</span>${n ? `<span class="n ${red ? 'red' : ''}">${n}</span>` : ''}</button>`;
   const projs = activeProjects(D.goals, td);
   const st = D.syncing ? '동기화 중…' : D.error ? `<span style="color:var(--red)">${esc(D.error)}</span>` : D.syncedAt ? `${new Date(D.syncedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 동기화` : '';
-  return nav('today', ICON.today, '오늘', p.left, p.late) + nav('up', ICON.up, '예정', (me() ? upcomingList(D.tasks, td, me()) : []).length)
+  const cq = me() ? confirmQueue(D.checks, me()).length : 0;
+  return nav('today', ICON.today, '오늘', p.left + cq, p.late || cq) + nav('up', ICON.up, '예정', (me() ? upcomingList(D.tasks, td, me()) : []).length)
     + nav('inbox', ICON.inbox, '언젠가', (me() ? inboxList(D.tasks, me()) : []).length) + nav('proj', ICON.proj, '프로젝트·목표') + nav('team', ICON.team, '팀')
-    + (projs.length ? `<h4 class="pj">진행 중인 프로젝트</h4>` + projs.map((g) => `<button class="nav pj" data-pj="${g.id}" title="${esc(g.title)}">${pdot(g)}<span>${esc(g.title)}</span></button>`).join('') : '')
+    + (projs.length ? `<h4 class="pj">진행 중인 프로젝트</h4>` + projs.map((g) => { const hb = hasBoard(g.id, D.checks); const its = hb ? boardOf(g.id, D.checks).items : []; const warn = its.filter((i) => isLate(i, td) || cst(i) === '막힘').length; const cf = its.filter((i) => cst(i) === '컨펌 요청' && (!i.boss || i.boss === me())).length;
+        return `<button class="nav pj ${UI.view === 'board' && UI.board === g.id ? 'on' : ''}" data-pj="${g.id}" title="${esc(g.title)}">${pdot(g)}<span>${esc(g.title)}</span>${cf ? `<span class="n pu" title="컨펌 대기">${cf}</span>` : warn ? `<span class="n red" title="지연·막힘">${warn}</span>` : ''}</button>`; }).join('') : '')
     + `<div class="foot"><div class="me">${av(me())}<span>${esc(me() || '이름 선택 필요')}</span></div><span class="st">${st}</span>
        <span class="links"><a data-act="refresh">새로고침</a><a data-act="settings">설정</a><a data-act="notion">노션</a></span>
        <span class="links ver"><span>v${esc(UI.version || '')}</span><a data-act="update">업데이트 확인</a></span></div>`;
@@ -53,6 +57,7 @@ function vToday() {
       <div class="act">${planned ? '' : '<button class="btn pri" data-act="plan">☀ 오늘 계획하기</button>'}<button class="btn" data-act="wrap">마무리</button></div></div>
     ${all.length ? `<div class="prog"><span class="t"><b>${done.length}</b> / ${all.length} 완료</span><span class="bar"><i style="width:${pct}%"></i></span><span class="t">${open.length ? `남은 일 ${open.length}개` : '모두 끝! 🎉'}</span></div>` : ''}
     <button class="cap" data-act="quick">＋ 할 일 추가 — 그냥 적으면 돼요 <span class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Space</kbd></span></button>
+    ${BD.todayChecksHTML()}
     ${late.length ? `<div class="grp"><div class="gh red">밀려온 일 <span class="c">${late.length}</span></div>${L(late)}</div>` : ''}
     ${groups.map((G) => `<div class="grp"><div class="gh">${G.p ? `${pdot(G.p)}${esc(G.p.title)}` : '기타'} <span class="c">${G.items.length}</span></div>${L(G.items)}</div>`).join('')}
     ${!open.length ? `<div class="empty">${all.length ? '오늘 할 일을 모두 끝냈어요. 수고했어요 🎉' : '오늘 할 일이 없어요.<br>Ctrl+Alt+Space로 어디서나 바로 적을 수 있어요.'}</div>` : ''}
@@ -117,8 +122,21 @@ function vTeam() {
 }
 
 // ================= 상세 패널 =================
+function mileHTML() {
+  const m = UI.mile === 'new' ? null : D.checks.find((c) => c.id === UI.mile);
+  if (UI.mile !== 'new' && !m) return '';
+  return `<div class="dw"><button class="x" data-act="close" aria-label="닫기">✕</button>
+    <h3 style="margin:0">${m ? '일정 고치기' : '일정 추가'}</h3>
+    <form data-form="mile" class="mform">
+      <div class="fld"><span>날짜</span><input type="date" name="due" value="${m?.due || ''}" required></div>
+      <div class="fld"><span>할 일</span><input name="title" value="${esc(m?.title || '')}" placeholder="예) 통합 리허설 · 현장 설치" required autocomplete="off"></div>
+      <div class="fld"><span>누가</span><input name="ch" value="${esc(m?.ch || '')}" placeholder="예) 제이·디렉터" autocomplete="off"></div>
+      <div class="row"><button class="btn pri">${m ? '저장' : '추가'}</button>${m ? `<button type="button" class="btn ghost danger" data-act="mdel">${UI.del ? '한 번 더 누르면 삭제' : '삭제'}</button>` : ''}</div>
+    </form><p class="hint">날짜 칸을 누르면 그날 마감인 항목만 보여요. 마지막 일정이 D-day 기준이에요.</p></div>`;
+}
 function drawerHTML() {
   const td = today();
+  if (UI.mile) return mileHTML();
   if (UI.selProj) {
     const g = D.goals.find((x) => x.id === UI.selProj);
     if (!g) return '';
@@ -132,6 +150,7 @@ function drawerHTML() {
       <div class="fld"><span>다음 할 일</span><input data-pf="next" value="${esc(g.next)}" placeholder="작업으로 쪼개기 전 챙길 것"></div>
       <div class="fld stk"><span>할 일 · ${s.done}/${s.total}</span><ul class="tl">${s.tasks.map((t) => itemHTML({ t, done: t.status === '완료', late: 0 }, { ...ctx(), showWho: true, showProj: false, showDate: true, acts: false })).join('') || '<li class="hint">아직 없어요</li>'}</ul></div>
       <form data-form="ptask"><input name="t" placeholder="+ 이 프로젝트에 할 일 추가 (Enter)" autocomplete="off" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);color:var(--ink)"></form>
+      <button class="btn ${hasBoard(g.id, D.checks) ? 'pri' : ''}" data-board="${g.id}" style="width:100%">☑ 체크리스트 보드 ${hasBoard(g.id, D.checks) ? '열기' : '만들기'}</button>
       <div class="row">${g.url ? `<a class="btn ghost" href="${esc(g.url)}">노션에서 열기</a>` : ''}<button class="btn ghost danger" data-act="pdel">${UI.del ? '한 번 더 누르면 삭제' : '삭제'}</button></div></div>`;
   }
   const t = tk(UI.sel);
@@ -226,11 +245,12 @@ function closeModal() { UI.modal = null; renderModal(); }
 function renderModal() {
   const ov = $('#ov');
   ov.classList.toggle('show', !!UI.modal);
-  ov.innerHTML = UI.modal === 'plan' ? planHTML() : UI.modal === 'wrap' ? wrapHTML() : '';
+  if (UI.modal === 'import') { BD.setImportCtx(UI.board, () => { const ta = $('#impText'), pos = ta?.selectionStart; ov.innerHTML = BD.importHTML(UI.board); const n = $('#impText'); if (n && pos != null) { n.focus(); n.setSelectionRange(pos, pos); } }); }
+  ov.innerHTML = UI.modal === 'plan' ? planHTML() : UI.modal === 'wrap' ? wrapHTML() : UI.modal === 'import' ? BD.importHTML(UI.board) : '';
 }
 
 // ================= 렌더 =================
-function render() {
+function render(force) {
   if (!D.settings) return;
   if (!D.settings.token) {
     document.body.innerHTML = `<div class="onboard"><div><h1>오늘 할 일</h1><p class="hint">노션 연결이 필요해요.</p><button class="btn pri" data-act="settings">설정 열기</button></div></div>`;
@@ -239,31 +259,43 @@ function render() {
   if (!$('.app')) location.reload();
   const scroll = $('.content')?.scrollTop || 0;
   $('#side').innerHTML = sideHTML();
-  const v = { today: vToday, up: vUp, inbox: vInbox, proj: vProj, team: vTeam }[UI.view];
+  const v = { today: vToday, up: vUp, inbox: vInbox, proj: vProj, team: vTeam, board: () => BD.boardHTML(UI.board) }[UI.view];
   const ae = document.activeElement;
   const editing = (box) => box.contains(ae) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae?.tagName);
-  if (!editing($('#content'))) $('#content').innerHTML = `<div class="inner">${v()}</div>`;
+  if (force || !editing($('#content'))) $('#content').innerHTML = `<div class="inner ${UI.view === 'board' ? 'wide' : ''}">${v()}</div>`;
   $('.content').scrollTop = scroll;
-  const dr = $('#drawer'), open = !!(UI.sel && tk(UI.sel)) || !!(UI.selProj && D.goals.find((g) => g.id === UI.selProj));
+  const dr = $('#drawer'), open = !!(UI.sel && tk(UI.sel)) || !!(UI.selProj && D.goals.find((g) => g.id === UI.selProj)) || !!UI.mile;
   dr.classList.toggle('open', open);
   if (!editing(dr) || !open) dr.innerHTML = open ? drawerHTML() : '';
   if (UI.modal === 'wrap' && !editing($('#ov'))) renderModal();
+  if (UI.modal === 'import' && !BD.importing()) closeModal();
 }
 
 // ================= 이벤트 =================
+function openBoard(pid, itemId) {
+  UI.view = 'board'; UI.board = pid; UI.sel = UI.selProj = UI.mile = null; UI.del = false;
+  BD.resetBoard(); BD.openItem(itemId);
+  render(true);
+  if (itemId) setTimeout(() => document.querySelector(`[data-cid="${itemId}"]`)?.scrollIntoView({ block: 'center' }), 30);
+}
+const bctx = { render: (f) => render(f ?? true), openBoard, project: () => UI.board, get view() { return UI.view; },
+  openMile: (id) => { UI.mile = id; UI.sel = UI.selProj = null; UI.del = false; render(); setTimeout(() => $('.mform input[name=title]')?.focus(), 30); },
+  modal: (k) => { if (k) { UI.modal = k; renderModal(); } else closeModal(); } };
 document.addEventListener('click', (e) => {
+  const bel = e.target.closest('[data-board],[data-bf],[data-bday],[data-mile],[data-bsec],[data-gedit],[data-gup],[data-gdown],[data-cyc],[data-cset],[data-cok],[data-crej],[data-rejx],[data-copen],[data-crow],[data-ctoadd],[data-cdel],[data-act="bimport"],[data-act="impclose"],[data-act="impgo"],[data-act="bnotion"]');
+  if (bel && BD.onClick(e, bel, bctx)) return;
   const el = e.target.closest('[data-me],[data-take],[data-view],[data-ck],[data-open],[data-tmr],[data-later],[data-totoday],[data-act],[data-carry],[data-pick],[data-moff],[data-pj],[data-dday],[data-newp]');
   if (!el) { if (e.target.id === 'ov') closeModal(); return; }
   const d = el.dataset, td = today();
   if (d.me) { setMe(d.me); toast(`${d.me}님, 반가워요 — 이제 내 할 일만 보여요`); return; }
   if (d.take) { const t = tk(d.take); if (t && me()) { patchTask(t.id, { assignee: me() }); toast(`"${t.title}" → 내 할 일`); } return; }
-  if (d.view) { UI.view = d.view; UI.sel = UI.selProj = null; return render(); }
+  if (d.view) { UI.view = d.view; UI.sel = UI.selProj = UI.mile = null; return render(true); }
   if (d.ck) { const t = tk(d.ck); if (t) { const p = togglePatch(t, td); patchTask(t.id, p); const left = myToday(D.tasks, td, me()).filter((i) => !i.done).length; if (p.done.includes(td) || p.status === '완료') toast(left ? `완료! 남은 일 ${left}개` : '오늘 할 일을 모두 끝냈어요 🎉'); } return; }
   if (d.tmr) { const t = tk(d.tmr); if (t) { patchTask(t.id, tomorrowPatch(t, td)); toast(`"${t.title}" → 내일`); if (UI.sel === t.id) UI.sel = null; } return; }
   if (d.later) { const t = tk(d.later); if (t) { patchTask(t.id, laterPatch()); toast(`"${t.title}" → 언젠가`); UI.sel = null; } return; }
   if (d.totoday) { const t = tk(d.totoday); if (t) { patchTask(t.id, todayPatch(t, td)); toast(`"${t.title}" → 오늘`); } return; }
   if (d.open) { UI.selProj = null; UI.del = false; UI.sel = UI.sel === d.open ? null : d.open; return render(); }
-  if (d.pj) { UI.sel = null; UI.del = false; if (!el.classList.contains('nav')) { UI.selProj = d.pj; } else { UI.view = 'proj'; UI.selProj = d.pj; } return render(); }
+  if (d.pj) { UI.sel = UI.mile = null; UI.del = false; if (!el.classList.contains('nav')) { UI.selProj = d.pj; } else if (hasBoard(d.pj, D.checks)) { return openBoard(d.pj); } else { UI.view = 'proj'; UI.selProj = d.pj; } return render(); }
   if (d.dday) { const t = tk(UI.sel); if (t) { let done = t.done.slice(); done = done.includes(d.dday) ? done.filter((x) => x !== d.dday) : [...done, d.dday].sort(); patchTask(t.id, { done, ...(t.end && d.dday >= t.end && !t.done.includes(d.dday) ? { status: '완료' } : {}) }); } return; }
   if (d.carry) { UI.plan.carry[d.carry] = d.v; return renderModal(); }
   if (d.pick) { UI.plan.picks.has(d.pick) ? UI.plan.picks.delete(d.pick) : UI.plan.picks.add(d.pick); return renderModal(); }
@@ -278,7 +310,8 @@ document.addEventListener('click', (e) => {
   if (a === 'pback') { UI.plan.step--; renderModal(); }
   if (a === 'wdone') finishWrap();
   if (a === 'fold') { UI.showDone = !UI.showDone; render(); }
-  if (a === 'close') { UI.sel = UI.selProj = null; render(); }
+  if (a === 'close') { UI.sel = UI.selProj = UI.mile = null; render(); }
+  if (a === 'mdel') { if (!UI.del) { UI.del = true; return render(); } UI.del = false; archive('checks', UI.mile); UI.mile = null; render(); }
   if (a === 'refresh') refresh();
   if (a === 'update') window.__checkUpdate?.();
   if (a === 'settings') chrome.runtime.openOptionsPage();
@@ -290,8 +323,9 @@ document.addEventListener('click', (e) => {
     render();
   }
 });
-document.addEventListener('input', (e) => { if (e.target.id === 'planMemo' && UI.plan) UI.plan.memo = e.target.value; });
+document.addEventListener('input', (e) => { if (e.target.id === 'planMemo' && UI.plan) UI.plan.memo = e.target.value; BD.onInput(e, (f) => render(f)); });
 document.addEventListener('change', (e) => {
+  if (BD.onChange(e)) return;
   const f = e.target.dataset.f, pf = e.target.dataset.pf, v = e.target.value;
   if (f) {
     const t = tk(UI.sel); if (!t) return;
@@ -319,6 +353,14 @@ document.addEventListener('change', (e) => {
 document.addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.target.dataset.form;
+  if (UI.view === 'board' && await BD.onSubmit(e, UI.board, (f) => render(f ?? true))) return;
+  if (form === 'mile') {
+    const f = e.target, due = f.due.value, title = f.title.value.trim(), ch = f.ch.value.trim();
+    if (!due || !title) return;
+    if (UI.mile === 'new') { const ms = boardOf(UI.board, D.checks).miles; await BD_create({ kind: '일정', project: UI.board, due, title, ch, order: ms.length + 1 }); toast('일정 추가'); }
+    else BD_patch(UI.mile, { due, title, ch });
+    UI.mile = null; render(true); return;
+  }
   if (form === 'newp') {
     const name = e.target.name.value.trim(); if (!name) return;
     e.target.name.value = '';
@@ -335,7 +377,7 @@ document.addEventListener('submit', async (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { if (UI.modal) return closeModal(); if (UI.sel || UI.selProj) { UI.sel = UI.selProj = null; return render(); } }
+  if (e.key === 'Escape') { if (UI.modal) { if (UI.modal === 'import') BD.onClick(e, { dataset: { act: 'impclose' } }, bctx); return closeModal(); } if (UI.sel || UI.selProj || UI.mile) { UI.sel = UI.selProj = UI.mile = null; return render(); } }
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || UI.modal) return;
   const t = tk(UI.sel);
   if (t && e.key === ' ') { e.preventDefault(); patchTask(t.id, togglePatch(t, today())); }
@@ -346,7 +388,8 @@ document.addEventListener('keydown', (e) => {
 // Tauri 이벤트: 트레이/알림에서 아침 계획·마무리 열기
 T?.event.listen('open-plan', () => openModal('plan'));
 T?.event.listen('open-wrap', () => openModal('wrap'));
-T?.event.listen('open-view', (e) => { UI.view = e.payload || 'today'; render(); });
+T?.event.listen('open-view', (e) => { UI.view = e.payload || 'today'; render(true); });
+T?.event.listen('open-board', (e) => { const p = e.payload || {}; const pid = p.project || D.checks.find((c) => c.id === p.item)?.project; if (pid) openBoard(pid, p.item); });
 
 onChange(() => { setMembers(D.members); setProjects(D.goals); render(); });
 T?.app?.getVersion().then((v) => { UI.version = v; render(); }).catch(() => {});

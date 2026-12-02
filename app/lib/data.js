@@ -2,12 +2,12 @@
 import { getSettings, saveSettings, getCache, saveCache, client, sync } from './store.js';
 import { todayStr } from './dates.js';
 
-export const D = { settings: null, tasks: [], goals: [], members: [], feed: [], syncedAt: 0, syncing: false, error: null, ack: {} };
+export const D = { settings: null, tasks: [], goals: [], members: [], feed: [], checks: [], syncedAt: 0, syncing: false, error: null, ack: {} };
 const subs = new Set();
 export const onChange = (f) => subs.add(f);
 const emit = () => subs.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
 const api = () => client(D.settings);
-const persist = () => saveCache({ tasks: D.tasks, goals: D.goals, members: D.members, feed: D.feed, syncedAt: D.syncedAt });
+const persist = () => saveCache({ tasks: D.tasks, goals: D.goals, members: D.members, feed: D.feed, checks: D.checks, syncedAt: D.syncedAt });
 
 export async function init() {
   D.settings = await getSettings();
@@ -50,6 +50,32 @@ async function optimistic(list, id, patch, call) {
   }
 }
 export const patchTask = (id, patch) => optimistic('tasks', id, patch, () => api().update(id, patch));
+export const patchCheck = (id, patch) => optimistic('checks', id, { ...patch, updated: new Date().toISOString() }, () => api().updateCheck(id, patch));
+export async function createCheck(c) {
+  const tmp = { id: 'tmpc' + Date.now() + Math.random(), url: '', kind: '항목', status: '미확인', title: '', order: 9999, due: null, project: null, ...c };
+  ['code', 'pass', 'how', 'ch', 'memo', 'ev', 'report', 'by', 'confirm', 'reject', 'ctoJudge', 'ctoWhy', 'left', 'size', 'need', 'goal', 'group', 'boss', 'risk'].forEach((k) => (tmp[k] ??= ''));
+  D.checks.push(tmp); emit();
+  try {
+    const real = await api().createCheck(c);
+    D.checks = D.checks.map((x) => (x.id === tmp.id ? real : x));
+    persist(); emit();
+    return real;
+  } catch (e) { D.checks = D.checks.filter((x) => x.id !== tmp.id); emit(); fail('추가', e); return null; }
+}
+/** 여러 개를 순서대로 (노션 초당 3건 제한) */
+export async function bulk(ops, onStep) {
+  let i = 0, bad = 0;
+  for (const op of ops) {
+    try {
+      if (op.op === 'create') { const r = await api().createCheck(op.data); D.checks.push(r); }
+      if (op.op === 'update') { const r = await api().updateCheck(op.target.id, op.patch); D.checks = D.checks.map((x) => (x.id === r.id ? r : x)); }
+    } catch (e) { bad++; console.error(e); }
+    onStep?.(++i, ops.length);
+    await new Promise((r) => setTimeout(r, 340));
+  }
+  persist(); emit();
+  return bad;
+}
 export const patchProject = (id, patch) => optimistic('goals', id, { ...patch, updated: new Date().toISOString() }, () => api().updateGoal(id, patch));
 
 async function ensureMember(name) {
